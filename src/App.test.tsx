@@ -91,6 +91,8 @@ describe('SpriteForge editor integration', () => {
     const dialog = screen.getByRole('dialog', { name: 'Como usar o SpriteForge e o SFT' })
     expect(within(dialog).getByText(/cole-o em uma IA que gere texto/i)).toBeTruthy()
     expect(within(dialog).getByText(/#SPRITEFORGE 2/)).toBeTruthy()
+    expect(within(dialog).getByText(/Não coloque linhas em branco dentro de um mapa/)).toBeTruthy()
+    expect(within(dialog).getByText(/nunca deixe placeholders no resultado/)).toBeTruthy()
     expect(within(dialog).getByRole('button', { name: 'Copiar prompt' })).toBeTruthy()
 
     await user.click(within(dialog).getByRole('button', { name: 'Fechar ajuda' }))

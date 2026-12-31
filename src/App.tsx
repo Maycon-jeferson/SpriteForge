@@ -36,18 +36,45 @@ import {
 
 type Tool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'rectFill'
 
-const SFT_AI_PROMPT = `Você é um assistente especializado em pixel art e no formato textual SFT do SpriteForge.
-Crie um sprite conforme esta descrição: [descreva aqui o personagem/objeto, estilo e cores].
-Requisitos: tamanho [largura] × [altura] pixels, [quantidade] frame(s), [FPS] FPS, camadas com nomes claros.
+const SFT_AI_PROMPT = `Você cria pixel art e escreve arquivos válidos para o SpriteForge. Siga TODAS as regras abaixo.
 
-Regras obrigatórias do SFT:
-- Comece com #SPRITEFORGE 2 e informe as dimensões com #SIZE largura altura.
-- Declare a paleta após #PALETTE, usando símbolo=#RRGGBB; use .=transparent para transparência.
-- Cada frame começa com #FRAME número. Cada camada começa com #LAYER nome visible=1 locked=0 e termina com #ENDLAYER.
-- Cada mapa de camada deve ter exatamente [altura] linhas e cada linha exatamente [largura] símbolos.
-- Use somente símbolos declarados na paleta nos mapas; use ponto (.) para pixels transparentes.
-- Inclua #FPS número (entre 1 e 30). A ordem dos frames define a animação.
-- Retorne somente o SFT completo em texto puro, sem Markdown, cercas de código nem explicações.`
+O QUE CRIAR
+Descrição: [descreva o personagem ou objeto, pose, estilo e cores]
+Largura: [número inteiro de 1 a 512]
+Altura: [número inteiro de 1 a 512]
+Quantidade de frames: [número inteiro de 1 a 500]
+Velocidade: [FPS inteiro de 1 a 30]
+Camadas desejadas: [descreva; se não souber, use uma camada chamada Sprite]
+
+FORMATO OBRIGATÓRIO
+1. A primeira linha do arquivo deve ser exatamente: #SPRITEFORGE 2
+2. Escreva exatamente uma diretiva de tamanho: #SIZE largura altura. Use os números informados acima.
+3. Escreva #PALETTE e depois uma linha para cada cor, no formato símbolo=#RRGGBB. Use cores hexadecimais com 6 dígitos. Inclua exatamente uma linha .=transparent para transparência. Não repita símbolos.
+4. Para cada frame, escreva #FRAME número. Numere em ordem, começando em 1, sem repetir números.
+5. Cada frame precisa ter pelo menos uma camada. Para cada camada, escreva #LAYER Nome visible=1 locked=0, depois o mapa de pixels e depois #ENDLAYER.
+6. O mapa de CADA camada precisa ter exatamente a quantidade de linhas indicada em Altura. CADA linha precisa ter exatamente a quantidade de caracteres indicada em Largura.
+7. Dentro do mapa, use somente os símbolos declarados na paleta. Use . para transparência. Não use espaços, tabulações, números de linha, separadores ou comentários no mapa.
+8. Não coloque linhas em branco dentro de um mapa: uma linha vazia também conta como linha e deixa o arquivo inválido. Linhas em branco são permitidas entre diretivas, fora das camadas.
+9. Escreva uma única linha #FPS número depois de todos os frames e camadas. Use o FPS informado.
+10. Não invente outras diretivas. Não coloque texto antes ou depois do arquivo SFT.
+
+EXEMPLO VÁLIDO DE ESTRUTURA (4 × 4; adapte as linhas à largura e altura pedidas)
+#SPRITEFORGE 2
+#SIZE 4 4
+#PALETTE
+.=transparent
+X=#000000
+#FRAME 1
+#LAYER Sprite visible=1 locked=0
+....
+.XX.
+.XX.
+....
+#ENDLAYER
+#FPS 6
+
+ANTES DE RESPONDER, confira silenciosamente: dimensões, quantidade exata de linhas e caracteres em cada mapa, símbolos existentes na paleta, diretivas sem repetição e todos os #ENDLAYER presentes.
+Responda SOMENTE com o arquivo SFT completo em texto puro. Não use Markdown, cercas de código, explicações, títulos nem reticências. Substitua todos os campos entre colchetes pelos requisitos reais e nunca deixe placeholders no resultado.`
 
 function cloneProject(project: SpriteProject): SpriteProject {
   return JSON.parse(JSON.stringify(project)) as SpriteProject
@@ -1185,7 +1212,7 @@ function App() {
               <li><strong>Copie o prompt</strong> abaixo e cole-o em uma IA que gere texto. Preencha a descrição, dimensões, quantidade de frames e FPS.</li>
               <li><strong>Peça o SFT completo</strong> em texto puro. Se a IA incluir explicações ou blocos Markdown, peça para retornar somente o conteúdo SFT.</li>
               <li><strong>Traga o resultado</strong> para o editor: cole no campo “Linguagem textual SFT” e clique em <strong>Interpretar</strong>, ou salve como arquivo .SFT e use <strong>Importar .SFT</strong>.</li>
-              <li><strong>Confira as mensagens de validação.</strong> Cada linha do mapa precisa ter a largura definida, e cada camada deve ter a quantidade de linhas definida em #SIZE.</li>
+              <li><strong>Confira as mensagens de validação.</strong> Cada linha do mapa precisa ter a largura definida, cada camada deve ter a altura definida em #SIZE e não pode haver linhas vazias dentro do mapa.</li>
             </ol>
             <h3 className="help-section-title">Prompt para usar em uma IA</h3>
             <pre className="ai-prompt">{SFT_AI_PROMPT}</pre>
