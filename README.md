@@ -47,3 +47,9 @@ O frame anterior pode ser exibido como fantasma opcional sobre o Canvas, sem ser
 O projeto pode ser editado no formato SFT em um painel textual dedicado. O parser valida
 versão, dimensões, paleta, frames, camadas e mapas de pixels, com erros indicando a linha.
 Texto válido atualiza o visual após debounce; texto inválido preserva o último projeto válido.
+
+## Etapa 6 — Importação e exportação
+
+O aplicativo exporta o frame atual, todos os frames em PNG separados e spritesheets horizontais
+ou verticais com transparência. Projetos completos podem ser importados e exportados como SFT,
+com limite de 4 MB e validação antes da substituição do projeto atual.

@@ -73,6 +73,11 @@ input[type="number"] { width: 72px; }
 .text-code { width: 100%; min-height: 220px; resize: vertical; background: #0e1217; color: #dce6f4; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 11px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; tab-size: 2; }
 .text-code.error { border-color: #ff7272; }
 .text-actions { margin-top: 8px; flex-wrap: wrap; }
+.export-actions { margin-top: 8px; flex-wrap: wrap; }
+.export-actions button { flex: 1 1 120px; }
+.import-sft { flex: 1 1 120px; min-height: 34px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); background: #252c36; border-radius: 8px; cursor: pointer; }
+.import-sft:hover { border-color: #7185aa; background: #303947; }
+.import-sft input { display: none; }
 .text-status { margin-top: 8px; padding: 8px; border-radius: 8px; background: #17251f; color: #a8f0ce; font-size: 12px; }
 .text-status.error { background: #301b20; color: #ffb5b5; }
 .text-error { margin-top: 5px; color: #ffb5b5; font-size: 12px; }

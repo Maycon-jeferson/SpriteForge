@@ -15,6 +15,7 @@ import { addLayer, createLayer, duplicateLayer, moveLayer, removeLayer } from '.
 import { addFrame, createFrame, duplicateFrame, moveFrame, removeFrame } from './core/animation/operations'
 import { MAX_FRAMES } from './core/sprite/model'
 import { parseSft, serializeSft, type SftParseError } from './core/sft/format'
+import { createFrameCanvas, createSpritesheet, downloadCanvas } from './core/export/png'
 
 type Tool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'rectFill'
 
@@ -493,33 +494,32 @@ function App() {
   }
 
   function exportPng() {
-    const output = document.createElement('canvas')
-    output.width = project.width
-    output.height = project.height
-    const context = output.getContext('2d')
-    if (!context) return
-    context.clearRect(0, 0, output.width, output.height)
-    for (const layer of activeFrame.layers) {
-      if (!layer.visible) continue
-      for (let y = 0; y < project.height; y += 1) {
-        for (let x = 0; x < project.width; x += 1) {
-          const color = project.palette.find((entry) => entry.symbol === layer.pixels[y][x])?.color
-          if (color) {
-            context.fillStyle = color
-            context.fillRect(x, y, 1, 1)
-          }
-        }
-      }
+    try {
+      const output = createFrameCanvas(project, activeFrame)
+      downloadCanvas(output, `spriteforge-frame-${activeFrameIndex + 1}.png`)
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Não foi possível exportar o PNG.')
     }
-    output.toBlob((blob) => {
-      if (!blob) return
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = 'spriteforge.png'
-      anchor.click()
-      URL.revokeObjectURL(url)
-    }, 'image/png')
+  }
+
+  function exportAllFrames() {
+    try {
+      project.frames.forEach((frame, index) => {
+        const canvas = createFrameCanvas(project, frame)
+        downloadCanvas(canvas, `spriteforge-frame-${index + 1}.png`)
+      })
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Não foi possível exportar os frames.')
+    }
+  }
+
+  function exportSpritesheet(direction: 'horizontal' | 'vertical') {
+    try {
+      const sheet = createSpritesheet(project, direction)
+      downloadCanvas(sheet, `spriteforge-spritesheet-${direction}.png`)
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Não foi possível exportar a spritesheet.')
+    }
   }
 
   const tools: Array<{ id: Tool; icon: string; label: string }> = [
@@ -551,6 +551,49 @@ function App() {
 
   function copyText() {
     void navigator.clipboard?.writeText(textCode)
+  }
+
+  function exportSft() {
+    const source = serializeSft(project)
+    const blob = new Blob([source], { type: 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = 'spriteforge.sft'
+    anchor.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  async function importSftFile(file: File) {
+    if (!file.name.toLowerCase().endsWith('.sft') && file.type !== 'text/plain') {
+      window.alert('Selecione um arquivo .sft válido.')
+      return
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      window.alert('O arquivo SFT excede o limite seguro de 4 MB.')
+      return
+    }
+    try {
+      const source = await file.text()
+      const result = parseSft(source, file.name.replace(/\.sft$/i, '') || 'Projeto importado')
+      if (!result.ok) {
+        setTextErrors(result.errors)
+        setTextStatus(`${result.errors.length} erro${result.errors.length === 1 ? '' : 's'} no arquivo importado; preservando o projeto atual`)
+        setTextCode(source)
+        return
+      }
+      pushHistory(project)
+      setProject(cloneProject(result.project))
+      setDocumentWidth(result.project.width)
+      setDocumentHeight(result.project.height)
+      setActiveFrameIndex(0)
+      setActiveLayerId(result.project.frames[0].layers[0].id)
+      setTextCode(serializeSft(result.project))
+      setTextErrors([])
+      setTextStatus(`Arquivo importado: ${result.project.width} × ${result.project.height}`)
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Não foi possível ler o arquivo.')
+    }
   }
 
   return (
@@ -793,6 +836,24 @@ function App() {
               <button type="button" className="active" onClick={interpretTextNow}>Interpretar</button>
               <button type="button" onClick={() => setTextCode(serializeSft(project))}>Gerar atual</button>
               <button type="button" onClick={copyText}>Copiar</button>
+            </div>
+            <div className="row export-actions">
+              <button type="button" onClick={exportSft}>Exportar .SFT</button>
+              <label className="import-sft">
+                Importar .SFT
+                <input
+                  type="file"
+                  accept=".sft,text/plain"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    if (file) void importSftFile(file)
+                    event.target.value = ''
+                  }}
+                />
+              </label>
+              <button type="button" onClick={exportAllFrames}>Todos os PNG</button>
+              <button type="button" onClick={() => exportSpritesheet('horizontal')}>Spritesheet H</button>
+              <button type="button" onClick={() => exportSpritesheet('vertical')}>Spritesheet V</button>
             </div>
             <div className={textErrors.length ? 'text-status error' : 'text-status'}>
               {textStatus}
