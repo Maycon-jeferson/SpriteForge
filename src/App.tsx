@@ -14,7 +14,7 @@ import { drawLine, drawRectangle, floodFill, flipGrid } from './core/sprite/draw
 import { addLayer, createLayer, duplicateLayer, moveLayer, removeLayer } from './core/layers/operations'
 import { addFrame, createFrame, duplicateFrame, moveFrame, removeFrame } from './core/animation/operations'
 import { MAX_FRAMES } from './core/sprite/model'
-import { parseSft, serializeSft, type SftParseError } from './core/sft/format'
+import { EXAMPLE_SFT, parseSft, serializeSft, type SftParseError } from './core/sft/format'
 import { createFrameCanvas, createSpritesheet, downloadCanvas } from './core/export/png'
 
 type Tool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'rectFill'
@@ -38,11 +38,12 @@ function App() {
   const [activeFrameIndex, setActiveFrameIndex] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [showOnionSkin, setShowOnionSkin] = useState(true)
-  const [textCode, setTextCode] = useState(() => serializeSft(project))
+  const [textCode, setTextCode] = useState('')
   const [textErrors, setTextErrors] = useState<SftParseError[]>([])
   const [textStatus, setTextStatus] = useState('Formato válido')
   const playTimerRef = useRef<number | null>(null)
   const textFromVisualRef = useRef(false)
+  const textInitializedRef = useRef(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const drawingRef = useRef(false)
   const shapeStartRef = useRef<{ x: number; y: number } | null>(null)
@@ -133,6 +134,10 @@ function App() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
+      if (!textInitializedRef.current) {
+        textInitializedRef.current = true
+        return
+      }
       textFromVisualRef.current = true
       setTextCode(serializeSft(project))
     }, 180)
@@ -141,6 +146,11 @@ function App() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
+      if (!textCode.trim()) {
+        setTextErrors([])
+        setTextStatus('Exemplo disponível no placeholder')
+        return
+      }
       if (textFromVisualRef.current) {
         textFromVisualRef.current = false
         setTextErrors([])
@@ -549,6 +559,13 @@ function App() {
     }
   }
 
+  function loadExample() {
+    textFromVisualRef.current = false
+    setTextCode(EXAMPLE_SFT)
+    setTextErrors([])
+    setTextStatus('Exemplo carregado; clique em Interpretar')
+  }
+
   function copyText() {
     void navigator.clipboard?.writeText(textCode)
   }
@@ -825,6 +842,7 @@ function App() {
             <textarea
               className={textErrors.length ? 'text-code error' : 'text-code'}
               value={textCode}
+              placeholder={EXAMPLE_SFT}
               spellCheck={false}
               onChange={(event) => {
                 textFromVisualRef.current = false
@@ -833,6 +851,7 @@ function App() {
               aria-label="Editor de código SFT"
             />
             <div className="row text-actions">
+              <button type="button" onClick={loadExample}>Carregar exemplo</button>
               <button type="button" className="active" onClick={interpretTextNow}>Interpretar</button>
               <button type="button" onClick={() => setTextCode(serializeSft(project))}>Gerar atual</button>
               <button type="button" onClick={copyText}>Copiar</button>

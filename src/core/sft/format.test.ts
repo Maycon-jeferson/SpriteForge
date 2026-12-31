@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { parseSft, serializeSft } from './format'
+import { EXAMPLE_SFT, parseSft, serializeSft } from './format'
 import { createInitialProject } from '../sprite/model'
 
 describe('SpriteForge Text Format', () => {
+  it('provides a valid animated placeholder example', () => {
+    const result = parseSft(EXAMPLE_SFT, 'Exemplo')
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.project.width).toBe(16)
+      expect(result.project.height).toBe(16)
+      expect(result.project.frames).toHaveLength(3)
+    }
+  })
   it('serializes and parses a project', () => {
     const project = createInitialProject('Teste')
     project.fps = 12
