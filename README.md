@@ -62,3 +62,9 @@ com limite de 4 MB e validação antes da substituição do projeto atual.
 Projetos e snapshots de recuperação são armazenados no IndexedDB. O autosave é indicado na
 barra superior; o painel Projetos permite criar, abrir, renomear, duplicar, excluir e salvar
 projetos. No início, o SpriteForge restaura o último snapshot salvo automaticamente.
+
+## Etapa 8 — Qualidade e segurança
+
+Testes unitários e de integração cobrem o editor, SFT, camadas, frames, armazenamento e
+exportação. A entrada SFT tem limite de tamanho, número limitado de erros reportados, validação
+de símbolos/versões e não executa conteúdo importado. PNGs e spritesheets têm limite de área.

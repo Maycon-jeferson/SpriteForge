@@ -95,4 +95,64 @@ describe('SpriteForge Text Format', () => {
     const result = parseSft(source)
     expect(result.ok).toBe(false)
   })
+
+  it('reports an invalid FPS once instead of once per palette entry', () => {
+    const source = [
+      '#SPRITEFORGE 2',
+      '#SIZE 1 1',
+      '#PALETTE',
+      '.=transparent',
+      '1=#111111',
+      '#FRAME 1',
+      '#LAYER Base visible=1 locked=0',
+      '.',
+      '#ENDLAYER',
+      '#FPS 45',
+    ].join('\n')
+    const result = parseSft(source)
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.errors.filter((error) => error.message.includes('FPS'))).toHaveLength(1)
+    }
+  })
+
+  it('rejects SFT inputs larger than the safe file limit', () => {
+    const result = parseSft('x'.repeat(4 * 1024 * 1024 + 1))
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.errors[0].message).toContain('4 MB')
+  })
+
+  it('keeps the transparency symbol reserved for transparent pixels', () => {
+    const source = [
+      '#SPRITEFORGE 2',
+      '#SIZE 1 1',
+      '#PALETTE',
+      '.=#FFFFFF',
+      '#FRAME 1',
+      '#LAYER Base visible=1 locked=0',
+      '.',
+      '#ENDLAYER',
+    ].join('\n')
+    const result = parseSft(source)
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.errors.some((error) => error.message.includes('deve permanecer transparente'))).toBe(true)
+  })
+
+  it('reports at most one undefined symbol per pixel row', () => {
+    const source = [
+      '#SPRITEFORGE 2',
+      '#SIZE 1 1',
+      '#PALETTE',
+      '.=transparent',
+      '#FRAME 1',
+      '#LAYER Base visible=1 locked=0',
+      'Z'.repeat(2000),
+      '#ENDLAYER',
+    ].join('\n')
+    const result = parseSft(source)
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.errors.filter((error) => error.message.includes('não definido na paleta'))).toHaveLength(1)
+    }
+  })
 })

@@ -105,6 +105,12 @@ function hexColor(value: string): boolean {
 
 export function parseSft(source: string, name = 'Projeto SFT'): SftResult {
   const errors: SftParseError[] = []
+  if (source.length > 4 * 1024 * 1024) {
+    return {
+      ok: false,
+      errors: [{ line: 1, message: 'O arquivo SFT excede o limite seguro de 4 MB.' }],
+    }
+  }
   const lines = source.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')
   let width = 0
   let height = 0
@@ -150,10 +156,32 @@ export function parseSft(source: string, name = 'Projeto SFT'): SftResult {
 
   if (sizeIndex < 0) errors.push({ line: 1, message: 'Diretiva #SIZE ausente.' })
 
-  let paletteIndex = -1
+  let fpsDirectives = 0
   for (let index = 0; index < lines.length; index += 1) {
-    if (lineValue(index) === '#PALETTE') paletteIndex = index
+    if (lineValue(index).startsWith('#FPS')) {
+      fpsDirectives += 1
+      if (fpsDirectives > 1) errors.push({ line: index + 1, message: 'Diretiva #FPS duplicada.' })
+      const fpsMatch = lineValue(index).match(/^#FPS\s+(\d+)$/)
+      if (!fpsMatch) {
+        errors.push({ line: index + 1, message: 'Formato inválido. Use "#FPS número".' })
+      } else {
+        fps = Number(fpsMatch[1])
+        if (fps < 1 || fps > 30) {
+          errors.push({ line: index + 1, message: 'FPS deve estar entre 1 e 30.' })
+        }
+      }
+    }
   }
+
+  let paletteIndex = -1
+  let paletteSections = 0
+  for (let index = 0; index < lines.length; index += 1) {
+    if (lineValue(index) === '#PALETTE') {
+      paletteSections += 1
+      paletteIndex = index
+    }
+  }
+  if (paletteSections > 1) errors.push({ line: paletteIndex + 1, message: 'Seção #PALETTE duplicada.' })
   if (paletteIndex < 0) {
     errors.push({ line: 1, message: 'Seção #PALETTE ausente.' })
   } else {
@@ -169,27 +197,18 @@ export function parseSft(source: string, name = 'Projeto SFT'): SftResult {
         continue
       }
 
-      for (let index = 0; index < lines.length; index += 1) {
-        if (lineValue(index).startsWith('#FPS')) {
-          const fpsMatch = lineValue(index).match(/^#FPS\s+(\d+)$/)
-          if (!fpsMatch) {
-            errors.push({ line: index + 1, message: 'Formato inválido. Use "#FPS número".' })
-          } else {
-            fps = Number(fpsMatch[1])
-            if (!Number.isInteger(fps) || fps < 1 || fps > 30) {
-              errors.push({ line: index + 1, message: 'FPS deve estar entre 1 e 30.' })
-            }
-          }
-        }
-      }
       const symbol = match[1]
       const colorValue = match[2].toLowerCase()
-      if (symbol === '#') {
-        errors.push({ line: index + 1, message: 'O caractere "#" não pode ser usado como símbolo.' })
+      if (symbol === '#' || symbol === '=' || symbol.charCodeAt(0) < 33 || symbol.charCodeAt(0) > 126) {
+        errors.push({ line: index + 1, message: 'Use um símbolo ASCII visível, diferente de "#" e "=".' })
         continue
       }
       if (symbols.has(symbol)) {
         errors.push({ line: index + 1, message: `Símbolo "${symbol}" duplicado na paleta.` })
+        continue
+      }
+      if (symbols.size >= 256) {
+        errors.push({ line: index + 1, message: 'A paleta pode conter no máximo 256 símbolos.' })
         continue
       }
       symbols.add(symbol)
@@ -199,6 +218,8 @@ export function parseSft(source: string, name = 'Projeto SFT'): SftResult {
         } else {
           palette.push({ symbol, color: null })
         }
+      } else if (symbol === '.') {
+        errors.push({ line: index + 1, message: 'O símbolo "." deve permanecer transparente.' })
       } else if (hexColor(match[2])) {
         palette.push({ symbol, color: match[2].toUpperCase() })
       } else {
@@ -206,11 +227,15 @@ export function parseSft(source: string, name = 'Projeto SFT'): SftResult {
       }
     }
     if (!symbols.has('.')) {
+      if (symbols.size >= 256) {
+        errors.push({ line: paletteIndex + 1, message: 'Reserve um dos 256 símbolos para a transparência ".".' })
+      }
       palette.push({ symbol: '.', color: null })
       symbols.add('.')
     }
   }
 
+  const frameNumbers = new Set<number>()
   for (let index = 0; index < lines.length; index += 1) {
     const directive = lineValue(index)
     if (!directive.startsWith('#FRAME')) continue
@@ -219,6 +244,12 @@ export function parseSft(source: string, name = 'Projeto SFT'): SftResult {
       errors.push({ line: index + 1, message: 'Formato de frame inválido. Use "#FRAME número".' })
       continue
     }
+    const frameNumber = Number(frameMatch[1])
+    if (frameNumber < 1 || frameNumbers.has(frameNumber)) {
+      errors.push({ line: index + 1, message: 'O número do frame deve ser positivo e único.' })
+      continue
+    }
+    frameNumbers.add(frameNumber)
     if (frames.length >= MAX_FRAMES) {
       errors.push({ line: index + 1, message: `Quantidade máxima de ${MAX_FRAMES} frames excedida.` })
       break
@@ -251,7 +282,7 @@ export function parseSft(source: string, name = 'Projeto SFT'): SftResult {
             errors.push({ line: index + 1, message: 'Diretiva inesperada dentro da camada. Esperado #ENDLAYER.' })
             break
           }
-          pixels.push([...lines[index]])
+          pixels.push(Array.from(lines[index]))
           index += 1
         }
         if (index >= lines.length || lineValue(index) !== '#ENDLAYER') {
@@ -266,10 +297,14 @@ export function parseSft(source: string, name = 'Projeto SFT'): SftResult {
             if (pixels[row].length !== width) {
               errors.push({ line: startLine + row + 1, message: `Linha do mapa deve ter ${width} caracteres; encontrou ${pixels[row].length}.` })
             }
-            for (const symbol of pixels[row]) {
-              if (!palette.some((entry) => entry.symbol === symbol)) {
-                errors.push({ line: startLine + row + 1, message: `Símbolo "${symbol}" não definido na paleta.` })
-              }
+            const unknownSymbol = pixels[row].find(
+              (symbol) => !palette.some((entry) => entry.symbol === symbol),
+            )
+            if (unknownSymbol !== undefined) {
+              errors.push({
+                line: startLine + row + 1,
+                message: `Símbolo "${unknownSymbol}" não definido na paleta.`,
+              })
             }
           }
         }
@@ -296,7 +331,14 @@ export function parseSft(source: string, name = 'Projeto SFT'): SftResult {
 
   if (frames.length === 0) errors.push({ line: 1, message: 'Nenhum #FRAME foi encontrado.' })
 
-  if (errors.length > 0) return { ok: false, errors }
+  if (errors.length > 0) {
+    return {
+      ok: false,
+      errors: errors.length > 100
+        ? [...errors.slice(0, 100), { line: 1, message: 'Exibindo os primeiros 100 erros.' }]
+        : errors,
+    }
+  }
 
   const project: SpriteProject = {
     schemaVersion: 2,

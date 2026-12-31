@@ -1,9 +1,6 @@
-import { MAX_DIMENSION, type SpriteFrame, type SpriteProject } from '../sprite/model'
+import type { SpriteFrame, SpriteProject } from '../sprite/model'
 
-export interface PngExportOptions {
-  name?: string
-  scale?: number
-}
+const MAX_EXPORT_PIXELS = 16_777_216
 
 export function createFrameCanvas(project: SpriteProject, frame: SpriteFrame, scale = 1): HTMLCanvasElement {
   if (!Number.isInteger(scale) || scale < 1 || scale > 32) {
@@ -12,6 +9,7 @@ export function createFrameCanvas(project: SpriteProject, frame: SpriteFrame, sc
   const canvas = document.createElement('canvas')
   canvas.width = project.width * scale
   canvas.height = project.height * scale
+  assertCanvasArea(canvas.width, canvas.height)
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Canvas 2D não está disponível.')
   context.imageSmoothingEnabled = false
@@ -50,6 +48,7 @@ export function createSpritesheet(
     direction === 'vertical'
       ? project.height * project.frames.length * scale
       : project.height * scale
+  assertCanvasArea(canvas.width, canvas.height)
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Canvas 2D não está disponível.')
   context.imageSmoothingEnabled = false
@@ -61,6 +60,12 @@ export function createSpritesheet(
     drawFrame(context, project, frame, offsetX, offsetY, scale)
   })
   return canvas
+}
+
+function assertCanvasArea(width: number, height: number) {
+  if (width > 32767 || height > 32767 || width * height > MAX_EXPORT_PIXELS) {
+    throw new Error('A imagem excederia o limite seguro de exportação do navegador.')
+  }
 }
 
 function drawFrame(
