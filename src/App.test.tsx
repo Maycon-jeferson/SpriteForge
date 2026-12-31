@@ -93,7 +93,28 @@ describe('SpriteForge editor integration', () => {
     expect(within(dialog).getByText(/#SPRITEFORGE 2/)).toBeTruthy()
     expect(within(dialog).getByText(/Não coloque linhas em branco dentro de um mapa/)).toBeTruthy()
     expect(within(dialog).getByText(/nunca deixe placeholders no resultado/)).toBeTruthy()
-    expect(within(dialog).getByRole('button', { name: 'Copiar prompt' })).toBeTruthy()
+    const description = 'Um dragão azul simpático com asas abertas.'
+    await user.type(within(dialog).getByRole('textbox', { name: 'O que você quer criar?' }), description)
+    expect(dialog.querySelector('.ai-prompt')?.textContent).toContain(`Descrição do sprite: ${description}`)
+
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    try {
+      await user.click(within(dialog).getByRole('button', { name: 'Copiar prompt completo' }))
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith(
+        expect.stringContaining(`Descrição do sprite: ${description}`),
+      ))
+    } finally {
+      if (originalClipboard) {
+        Object.defineProperty(navigator, 'clipboard', originalClipboard)
+      } else {
+        Reflect.deleteProperty(navigator, 'clipboard')
+      }
+    }
 
     await user.click(within(dialog).getByRole('button', { name: 'Fechar ajuda' }))
     expect(screen.queryByRole('dialog', { name: 'Como usar o SpriteForge e o SFT' })).toBeNull()

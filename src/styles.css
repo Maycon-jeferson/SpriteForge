@@ -100,6 +100,11 @@ input[type="number"] { width: 72px; }
 .help-steps { display: grid; gap: 10px; padding-left: 22px; color: var(--muted); }
 .help-steps strong { color: var(--text); }
 .help-section-title { margin: 18px 0 8px; font-size: 13px; }
+.ai-request-panel { margin-top: 18px; padding: 14px; border: 1px solid #9b8cff; border-radius: 10px; background: #27233d; box-shadow: inset 3px 0 #9b8cff; }
+.ai-request-panel label { display: block; font-size: 14px; font-weight: 800; }
+.ai-request-panel p { margin: 4px 0 10px; color: #c3bddf; font-size: 12px; }
+.ai-description { display: block; width: 100%; min-height: 96px; resize: vertical; padding: 10px; border: 1px solid #514978; border-radius: 8px; background: #11121a; color: var(--text); font: inherit; }
+.ai-description::placeholder { color: #9290a3; }
 .ai-prompt { max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #0e1217; color: #dce6f4; font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .help-actions { flex-wrap: wrap; }
 .help-reference { margin-top: 16px; padding: 10px; border-radius: 8px; background: #151920; color: var(--muted); }
