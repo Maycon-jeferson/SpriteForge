@@ -51,7 +51,7 @@ export function assertDimensions(width: number, height: number): void {
   }
 }
 
-export function createInitialProject(name = 'Projeto sem título'): SpriteProject {
+export function createInitialProject(name = 'Imagem sem título'): SpriteProject {
   const width = 32
   const height = 32
   const pixels = createBlankGrid(width, height)

@@ -49,9 +49,9 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
 
 const ENGLISH_UI: Record<string, string> = {
   'Como usar': 'Help',
-  'Projetos': 'Projects',
+  'Imagens': 'Images',
   'Salvar': 'Save',
-  'Novo projeto': 'New project',
+  'Nova imagem': 'New image',
   'Exportar PNG': 'Export PNG',
   'Configurações': 'Settings',
   'Ferramentas': 'Tools',
@@ -112,12 +112,10 @@ const ENGLISH_UI: Record<string, string> = {
   'Fantasma desligado': 'Onion skin off',
   'Mostrar o frame anterior como fantasma': 'Show previous frame as onion skin',
   'Mover': 'Move',
-  'Projetos locais': 'Local projects',
-  'Salvos neste navegador com IndexedDB.': 'Saved in this browser using IndexedDB.',
+  'Imagens salvas neste navegador.': 'Images saved in this browser.',
   'Salvar agora': 'Save now',
-  'Renomear atual': 'Rename current',
-  'Duplicar atual': 'Duplicate current',
-  'Ainda não há projetos salvos.': 'No saved projects yet.',
+  'Duplicar imagem atual': 'Duplicate current image',
+  'Ainda não há imagens salvas.': 'No saved images yet.',
   'Atual': 'Current',
   'Abrir': 'Open',
   'Como usar o SpriteForge e o SFT': 'Using SpriteForge and SFT',
@@ -222,14 +220,17 @@ function cloneProject(project: SpriteProject): SpriteProject {
   return JSON.parse(JSON.stringify(project)) as SpriteProject
 }
 
-function FrameThumbnail({ project, frame }: { project: SpriteProject; frame: SpriteProject['frames'][number] }) {
+function normalizeDefaultImageName(project: SpriteProject): SpriteProject {
+  return project.name === 'Projeto sem título' ? { ...project, name: 'Imagem sem título' } : project
+}
+
+function FrameThumbnail({ project, frame, previewSize = 36 }: { project: SpriteProject; frame: SpriteProject['frames'][number]; previewSize?: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
 
-    const previewSize = 36
     const scale = Math.min(1, previewSize / Math.max(project.width, project.height))
     const previewWidth = Math.max(1, Math.round(project.width * scale))
     const previewHeight = Math.max(1, Math.round(project.height * scale))
@@ -256,7 +257,7 @@ function FrameThumbnail({ project, frame }: { project: SpriteProject; frame: Spr
         }
       }
     }
-  }, [frame, project.height, project.palette, project.width])
+  }, [frame, previewSize, project.height, project.palette, project.width])
 
   return <canvas ref={canvasRef} className="frame-thumbnail" aria-hidden="true" />
 }
@@ -284,6 +285,8 @@ function App() {
   const [textErrors, setTextErrors] = useState<SftParseError[]>([])
   const [textStatus, setTextStatus] = useState('Formato válido')
   const [projectId, setProjectId] = useState<string | null>(null)
+  const [isEditingProjectName, setIsEditingProjectName] = useState(false)
+  const [projectNameDraft, setProjectNameDraft] = useState('')
   const [storedProjects, setStoredProjects] = useState<StoredProject[]>([])
   const [showProjectManager, setShowProjectManager] = useState(false)
   const [showHelpModal, setShowHelpModal] = useState(false)
@@ -347,16 +350,18 @@ function App() {
     let cancelled = false
     async function initializeStorage() {
       try {
-        const [projects, recovery] = await Promise.all([listProjects(), getRecovery()])
+        const [stored, recovery] = await Promise.all([listProjects(), getRecovery()])
         if (cancelled) return
+        const projects = stored.map((record) => ({ ...record, project: normalizeDefaultImageName(record.project) }))
         setStoredProjects(projects)
         if (recovery) {
-          setProject(cloneProject(recovery.project))
+          const recoveredProject = normalizeDefaultImageName(recovery.project)
+          setProject(cloneProject(recoveredProject))
           setProjectId(recovery.projectId ?? createProjectId())
-          setDocumentWidth(recovery.project.width)
-          setDocumentHeight(recovery.project.height)
+          setDocumentWidth(recoveredProject.width)
+          setDocumentHeight(recoveredProject.height)
           setActiveFrameIndex(0)
-          setActiveLayerId(recovery.project.frames[0].layers[0].id)
+          setActiveLayerId(recoveredProject.frames[0].layers[0].id)
           setSaveStatus('Alterações recuperadas do armazenamento local')
         } else if (projects.length > 0) {
           const mostRecent = projects[0]
@@ -656,7 +661,7 @@ function App() {
   }
 
   async function createNewProject() {
-    if (!window.confirm('Criar um projeto novo? O projeto atual permanece salvo localmente.')) return
+    if (!window.confirm('Criar uma imagem nova? A imagem atual permanece salva localmente.')) return
     try {
       await saveCurrentProject()
     } catch (error) {
@@ -683,10 +688,15 @@ function App() {
   }
 
   function renameCurrentProject() {
-    const name = window.prompt('Nome do projeto', project.name)?.trim()
+    const name = projectNameDraft.trim()
+    setIsEditingProjectName(false)
     if (!name || name === project.name) return
-    pushHistory(project)
     setProject((current) => ({ ...current, name }))
+  }
+
+  function beginProjectNameEdit() {
+    setProjectNameDraft(project.name)
+    setIsEditingProjectName(true)
   }
 
   async function duplicateCurrentProject() {
@@ -1253,7 +1263,28 @@ function App() {
       <header className="topbar">
         <div className="brand"><Icon name="star" size={20} /> Sprite<span>Forge</span></div>
         <div className="project-indicator">
-          <strong>{project.name}</strong>
+          {isEditingProjectName ? (
+            <input
+              className="project-name-input"
+              aria-label="Nome da imagem"
+              value={projectNameDraft}
+              maxLength={80}
+              autoFocus
+              onChange={(event) => setProjectNameDraft(event.target.value)}
+              onBlur={renameCurrentProject}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') renameCurrentProject()
+                if (event.key === 'Escape') {
+                  setProjectNameDraft(project.name)
+                  setIsEditingProjectName(false)
+                }
+              }}
+            />
+          ) : (
+            <button type="button" className="project-name-button" onClick={beginProjectNameEdit} title="Clique para renomear imagem">
+              <strong>{project.name}</strong><Icon name="rename" size={14} />
+            </button>
+          )}
           <span className="status">{t(saveStatus)}</span>
         </div>
         <div className="spacer" />
@@ -1263,11 +1294,11 @@ function App() {
         <button type="button" className="settings-button" onClick={() => setShowSettingsModal(true)} aria-label={t('Configurações')} title={t('Configurações')}>
           <Icon name="settings" size={22} />
         </button>
-        <button onClick={() => setShowProjectManager(true)}><Icon name="folder" />{t('Projetos')}</button>
+        <button onClick={() => setShowProjectManager(true)}><Icon name="folder" />{t('Imagens')}</button>
         <button onClick={() => void saveCurrentProject().catch((error: unknown) => {
           window.alert(error instanceof Error ? error.message : 'Não foi possível salvar o projeto.')
         })} disabled={!storageReady}><Icon name="save" />{t('Salvar')}</button>
-        <button onClick={() => void createNewProject()} disabled={!storageReady}><Icon name="add" />{t('Novo projeto')}</button>
+        <button onClick={() => void createNewProject()} disabled={!storageReady}><Icon name="add" />{t('Nova imagem')}</button>
         <button className="active" onClick={exportPng}><Icon name="download" />{t('Exportar PNG')}</button>
       </header>
 
@@ -1645,36 +1676,33 @@ function App() {
           <section className="project-dialog" role="dialog" aria-modal="true" aria-labelledby="projects-title">
             <div className="row project-dialog-heading">
               <div>
-                <h2 id="projects-title">{t('Projetos locais')}</h2>
-                <p className="muted">{t('Salvos neste navegador com IndexedDB.')}</p>
+                <h2 id="projects-title">{t('Imagens')}</h2>
+                <p className="muted">{t('Imagens salvas neste navegador.')}</p>
               </div>
               <button type="button" onClick={() => setShowProjectManager(false)} aria-label={t('Fechar')}><Icon name="close" /></button>
             </div>
             <div className="row project-manager-actions">
-              <button type="button" className="active" onClick={() => void createNewProject()} disabled={!storageReady}><Icon name="add" />{t('Novo projeto')}</button>
+              <button type="button" className="active" onClick={() => void createNewProject()} disabled={!storageReady}><Icon name="add" />{t('Nova imagem')}</button>
               <button type="button" onClick={() => void saveCurrentProject().catch((error: unknown) => {
                 window.alert(error instanceof Error ? error.message : 'Não foi possível salvar o projeto.')
               })}>{t('Salvar agora')}</button>
-              <button type="button" onClick={renameCurrentProject}>{t('Renomear atual')}</button>
-              <button type="button" onClick={() => void duplicateCurrentProject()}>{t('Duplicar atual')}</button>
+              <button type="button" onClick={() => void duplicateCurrentProject()}>{t('Duplicar imagem atual')}</button>
             </div>
             {storedProjects.length === 0 ? (
-              <p className="muted empty-project-list">{t('Ainda não há projetos salvos.')}</p>
+              <p className="muted empty-project-list">{t('Ainda não há imagens salvas.')}</p>
             ) : (
-              <div className="project-list">
+              <div className="image-gallery-grid">
                 {storedProjects.map((record) => (
-                  <article className={`saved-project ${record.id === projectId ? 'current' : ''}`} key={record.id}>
-                    <div className="saved-project-info">
-                      <strong>{record.project.name}</strong>
-                      <span className="muted">
-                        {record.project.width} × {record.project.height} · {record.project.frames.length} frames
-                        · salvo {new Date(record.updatedAt).toLocaleString()}
-                      </span>
-                    </div>
-                    <div className="row saved-project-actions">
-                      <button type="button" onClick={() => void openProject(record.id)}>
-                        {record.id === projectId ? t('Atual') : t('Abrir')}
-                      </button>
+                  <article className={`image-card ${record.id === projectId ? 'current' : ''}`} key={record.id}>
+                    <button type="button" className="image-card-preview" onClick={() => void openProject(record.id)} aria-label={`${t('Abrir')}: ${record.project.name}`}>
+                      <FrameThumbnail project={record.project} frame={record.project.frames[0]} previewSize={160} />
+                    </button>
+                    <strong className="image-card-title" title={record.project.name}>{record.project.name}</strong>
+                    <span className="image-card-details muted">
+                      {record.project.width} × {record.project.height} · {record.project.frames.length} frames
+                    </span>
+                    <div className="row image-card-actions">
+                      <button type="button" onClick={() => void openProject(record.id)}>{record.id === projectId ? t('Atual') : t('Abrir')}</button>
                       <button type="button" onClick={() => void removeStoredProject(record.id)}>{t('Excluir')}</button>
                     </div>
                   </article>

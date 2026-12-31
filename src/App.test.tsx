@@ -72,16 +72,17 @@ describe('SpriteForge editor integration', () => {
     expect(screen.getByRole('button', { name: 'Frame 3' })).toBeTruthy()
   })
 
-  it('autosaves the current project and lists it in the project manager', async () => {
+  it('autosaves the current image and lists it in the image gallery', async () => {
     const user = userEvent.setup()
     render(<App />)
     expect(await screen.findByText(/Salvo localmente às/)).toBeTruthy()
 
-    await user.click(screen.getByRole('button', { name: 'Projetos' }))
+    await user.click(screen.getByRole('button', { name: 'Imagens' }))
 
-    const dialog = screen.getByRole('dialog', { name: 'Projetos locais' })
+    const dialog = screen.getByRole('dialog', { name: 'Imagens' })
     expect(dialog).toBeTruthy()
-    expect(within(dialog).getByText('Projeto sem título')).toBeTruthy()
+    expect(within(dialog).getByText('Imagem sem título')).toBeTruthy()
+    expect(dialog.querySelector('.image-gallery-grid .frame-thumbnail')).toBeTruthy()
   })
 
   it('opens the SFT help modal with a usable AI prompt', async () => {
