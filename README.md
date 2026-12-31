@@ -53,3 +53,9 @@ Texto válido atualiza o visual após debounce; texto inválido preserva o últi
 O aplicativo exporta o frame atual, todos os frames em PNG separados e spritesheets horizontais
 ou verticais com transparência. Projetos completos podem ser importados e exportados como SFT,
 com limite de 4 MB e validação antes da substituição do projeto atual.
+
+## Etapa 7 — Persistência local
+
+Projetos e snapshots de recuperação são armazenados no IndexedDB. O autosave é indicado na
+barra superior; o painel Projetos permite criar, abrir, renomear, duplicar, excluir e salvar
+projetos. No início, o SpriteForge restaura o último snapshot salvo automaticamente.

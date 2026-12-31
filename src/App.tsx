@@ -22,6 +22,16 @@ import {
   type SftParseError,
 } from './core/sft/format'
 import { createFrameCanvas, createSpritesheet, downloadCanvas } from './core/export/png'
+import {
+  createProjectId,
+  deleteProject as deleteStoredProject,
+  getProject,
+  getRecovery,
+  listProjects,
+  saveProject,
+  saveRecovery,
+  type StoredProject,
+} from './core/storage/indexedDb'
 
 type Tool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'rectFill'
 
@@ -47,9 +57,15 @@ function App() {
   const [textCode, setTextCode] = useState('')
   const [textErrors, setTextErrors] = useState<SftParseError[]>([])
   const [textStatus, setTextStatus] = useState('Formato válido')
+  const [projectId, setProjectId] = useState<string | null>(null)
+  const [storedProjects, setStoredProjects] = useState<StoredProject[]>([])
+  const [showProjectManager, setShowProjectManager] = useState(false)
+  const [storageReady, setStorageReady] = useState(false)
+  const [saveStatus, setSaveStatus] = useState('Carregando armazenamento local…')
   const playTimerRef = useRef<number | null>(null)
   const textFromVisualRef = useRef(false)
   const textInitializedRef = useRef(false)
+  const storageInitializedRef = useRef(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const sftFileInputRef = useRef<HTMLInputElement>(null)
   const drawingRef = useRef(false)
@@ -62,6 +78,69 @@ function App() {
     activeFrame.layers.find((layer) => layer.id === activeLayerId) ?? activeFrame.layers[0]
   const activeColor =
     project.palette.find((entry) => entry.symbol === activeSymbol)?.color ?? '#171717'
+
+  useEffect(() => {
+    let cancelled = false
+    async function initializeStorage() {
+      try {
+        const [projects, recovery] = await Promise.all([listProjects(), getRecovery()])
+        if (cancelled) return
+        setStoredProjects(projects)
+        if (recovery) {
+          setProject(cloneProject(recovery.project))
+          setProjectId(recovery.projectId ?? createProjectId())
+          setDocumentWidth(recovery.project.width)
+          setDocumentHeight(recovery.project.height)
+          setActiveFrameIndex(0)
+          setActiveLayerId(recovery.project.frames[0].layers[0].id)
+          setSaveStatus('Alterações recuperadas do armazenamento local')
+        } else if (projects.length > 0) {
+          const mostRecent = projects[0]
+          setProject(cloneProject(mostRecent.project))
+          setProjectId(mostRecent.id)
+          setDocumentWidth(mostRecent.project.width)
+          setDocumentHeight(mostRecent.project.height)
+          setActiveFrameIndex(0)
+          setActiveLayerId(mostRecent.project.frames[0].layers[0].id)
+          setSaveStatus('Projeto local aberto')
+        } else {
+          setProjectId(createProjectId())
+          setSaveStatus('Novo projeto; salvamento automático ativo')
+        }
+        storageInitializedRef.current = true
+        setStorageReady(true)
+      } catch (error) {
+        if (cancelled) return
+        setSaveStatus(error instanceof Error ? `Armazenamento indisponível: ${error.message}` : 'Falha ao iniciar armazenamento local.')
+        setProjectId(createProjectId())
+        storageInitializedRef.current = true
+        setStorageReady(true)
+      }
+    }
+    void initializeStorage()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!storageReady || !storageInitializedRef.current || !projectId) return
+    setSaveStatus('Salvando…')
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          await saveProject(projectId, project)
+          await saveRecovery(projectId, project)
+          const projects = await listProjects()
+          setStoredProjects(projects)
+          setSaveStatus(`Salvo localmente às ${new Date().toLocaleTimeString()}`)
+        } catch (error) {
+          setSaveStatus(error instanceof Error ? `Falha ao salvar: ${error.message}` : 'Falha ao salvar projeto local.')
+        }
+      })()
+    }, 500)
+    return () => window.clearTimeout(timer)
+  }, [project, projectId, storageReady])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -201,6 +280,100 @@ function App() {
   function pushHistory(snapshot: SpriteProject) {
     setPast((items) => [...items.slice(-79), cloneProject(snapshot)])
     setFuture([])
+  }
+
+  function activateProject(nextProject: SpriteProject, id: string) {
+    textFromVisualRef.current = true
+    setProject(cloneProject(nextProject))
+    setProjectId(id)
+    setDocumentWidth(nextProject.width)
+    setDocumentHeight(nextProject.height)
+    setActiveFrameIndex(0)
+    setActiveLayerId(nextProject.frames[0].layers[0].id)
+    setActiveSymbol(nextProject.palette.find((entry) => entry.symbol !== '.')?.symbol ?? '.')
+    setPast([])
+    setFuture([])
+    setTextErrors([])
+    setTextCode(serializeSft(nextProject))
+  }
+
+  async function saveCurrentProject() {
+    if (!storageReady) throw new Error('O armazenamento local ainda está iniciando.')
+    const id = projectId ?? createProjectId()
+    if (!projectId) setProjectId(id)
+    await saveProject(id, project)
+    await saveRecovery(id, project)
+    setStoredProjects(await listProjects())
+    setSaveStatus(`Salvo localmente às ${new Date().toLocaleTimeString()}`)
+  }
+
+  async function createNewProject() {
+    if (!window.confirm('Criar um projeto novo? O projeto atual permanece salvo localmente.')) return
+    try {
+      await saveCurrentProject()
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Não foi possível salvar o projeto atual.')
+      return
+    }
+    const next = createInitialProject()
+    const id = createProjectId()
+    activateProject(next, id)
+    setSaveStatus('Novo projeto; salvamento automático ativo')
+    setShowProjectManager(false)
+  }
+
+  async function openProject(id: string) {
+    try {
+      const record = await getProject(id)
+      if (!record) throw new Error('O projeto não foi encontrado no armazenamento local.')
+      activateProject(record.project, record.id)
+      setSaveStatus('Projeto local aberto')
+      setShowProjectManager(false)
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Não foi possível abrir o projeto.')
+    }
+  }
+
+  function renameCurrentProject() {
+    const name = window.prompt('Nome do projeto', project.name)?.trim()
+    if (!name || name === project.name) return
+    pushHistory(project)
+    setProject((current) => ({ ...current, name }))
+  }
+
+  async function duplicateCurrentProject() {
+    try {
+      await saveCurrentProject()
+      const copy = cloneProject(project)
+      copy.name = `${project.name} - cópia`
+      activateProject(copy, createProjectId())
+      setSaveStatus('Cópia criada; salvando localmente…')
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Não foi possível duplicar o projeto.')
+    }
+  }
+
+  async function removeStoredProject(id: string) {
+    if (!window.confirm('Excluir este projeto salvo permanentemente?')) return
+    try {
+      await deleteStoredProject(id)
+      const remaining = await listProjects()
+      setStoredProjects(remaining)
+      if (id === projectId) {
+        if (remaining.length > 0) {
+          activateProject(remaining[0].project, remaining[0].id)
+          await saveRecovery(remaining[0].id, remaining[0].project)
+        } else {
+          const nextProject = createInitialProject()
+          const nextId = createProjectId()
+          activateProject(nextProject, nextId)
+          await saveProject(nextId, nextProject)
+          await saveRecovery(nextId, nextProject)
+        }
+      }
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Não foi possível excluir o projeto.')
+    }
   }
 
   function undo() {
@@ -559,6 +732,7 @@ function App() {
       setDocumentHeight(result.project.height)
       setActiveFrameIndex(0)
       setActiveLayerId(result.project.frames[0].layers[0].id)
+      textFromVisualRef.current = true
       setTextCode(source)
       setTextErrors([])
       setTextStatus(textCode.trim() ? 'Texto válido; visual atualizado' : 'Exemplo carregado e interpretado')
@@ -611,6 +785,7 @@ function App() {
       setDocumentHeight(result.project.height)
       setActiveFrameIndex(0)
       setActiveLayerId(result.project.frames[0].layers[0].id)
+      textFromVisualRef.current = true
       setTextCode(serializeSft(result.project))
       setTextErrors([])
       setTextStatus(`Arquivo importado: ${result.project.width} × ${result.project.height}`)
@@ -623,9 +798,16 @@ function App() {
     <div className="spriteforge-app">
       <header className="topbar">
         <div className="brand">✦ Sprite<span>Forge</span></div>
-        <span className="status">Editor de pixel art · local-first</span>
+        <div className="project-indicator">
+          <strong>{project.name}</strong>
+          <span className="status">{saveStatus}</span>
+        </div>
         <div className="spacer" />
-        <button onClick={clearCanvas}>Novo</button>
+        <button onClick={() => setShowProjectManager(true)}>Projetos</button>
+        <button onClick={() => void saveCurrentProject().catch((error: unknown) => {
+          window.alert(error instanceof Error ? error.message : 'Não foi possível salvar o projeto.')
+        })} disabled={!storageReady}>Salvar</button>
+        <button onClick={() => void createNewProject()} disabled={!storageReady}>Novo projeto</button>
         <button className="active" onClick={exportPng}>Exportar PNG</button>
       </header>
 
@@ -662,6 +844,7 @@ function App() {
             <div className="row quick-actions">
               <button onClick={() => flip('horizontal')}>Espelhar H</button>
               <button onClick={() => flip('vertical')}>Espelhar V</button>
+              <button onClick={clearCanvas}>Limpar camada</button>
             </div>
             <p className="hint">Atalhos: B · E · G · I · L · R · Ctrl+Z</p>
           </div>
@@ -673,7 +856,7 @@ function App() {
             <span className="active-chip" style={{ background: activeColor }} />
             <strong>{activeSymbol}</strong>
             <div className="spacer" />
-            <button onClick={() => activeLayer && exportPng()} className="active">Exportar PNG</button>
+            <button onClick={exportPng} className="active">Exportar PNG</button>
           </div>
 
           <div className="stage">
@@ -890,6 +1073,52 @@ function App() {
           </div>
         </aside>
       </main>
+      {showProjectManager && (
+        <div className="modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setShowProjectManager(false)
+        }}>
+          <section className="project-dialog" role="dialog" aria-modal="true" aria-labelledby="projects-title">
+            <div className="row project-dialog-heading">
+              <div>
+                <h2 id="projects-title">Projetos locais</h2>
+                <p className="muted">Salvos neste navegador com IndexedDB.</p>
+              </div>
+              <button type="button" onClick={() => setShowProjectManager(false)} aria-label="Fechar">×</button>
+            </div>
+            <div className="row project-manager-actions">
+              <button type="button" className="active" onClick={() => void createNewProject()} disabled={!storageReady}>＋ Novo projeto</button>
+              <button type="button" onClick={() => void saveCurrentProject().catch((error: unknown) => {
+                window.alert(error instanceof Error ? error.message : 'Não foi possível salvar o projeto.')
+              })}>Salvar agora</button>
+              <button type="button" onClick={renameCurrentProject}>Renomear atual</button>
+              <button type="button" onClick={() => void duplicateCurrentProject()}>Duplicar atual</button>
+            </div>
+            {storedProjects.length === 0 ? (
+              <p className="muted empty-project-list">Ainda não há projetos salvos.</p>
+            ) : (
+              <div className="project-list">
+                {storedProjects.map((record) => (
+                  <article className={`saved-project ${record.id === projectId ? 'current' : ''}`} key={record.id}>
+                    <div className="saved-project-info">
+                      <strong>{record.project.name}</strong>
+                      <span className="muted">
+                        {record.project.width} × {record.project.height} · {record.project.frames.length} frames
+                        · salvo {new Date(record.updatedAt).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="row saved-project-actions">
+                      <button type="button" onClick={() => void openProject(record.id)}>
+                        {record.id === projectId ? 'Atual' : 'Abrir'}
+                      </button>
+                      <button type="button" onClick={() => void removeStoredProject(record.id)}>Excluir</button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   )
 }
