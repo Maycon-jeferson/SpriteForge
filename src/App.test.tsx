@@ -125,6 +125,26 @@ describe('SpriteForge editor integration', () => {
     expect(screen.queryByRole('dialog', { name: 'Como usar o SpriteForge e o SFT' })).toBeNull()
   })
 
+  it('supports hand, zoom, wheel, and fit navigation shortcuts', () => {
+    const { container } = render(<App />)
+    const stage = container.querySelector('.stage')
+    const zoomSlider = container.querySelector<HTMLInputElement>('.document-section input[type="range"]')
+
+    fireEvent.keyDown(zoomSlider!, { key: 'h' })
+    expect(stage?.getAttribute('data-navigation-mode')).toBe('hand')
+    fireEvent.keyDown(zoomSlider!, { key: 'z' })
+    expect(stage?.getAttribute('data-navigation-mode')).toBe('zoom')
+    fireEvent.keyDown(stage!, { key: ' ', code: 'Space' })
+    expect(stage?.getAttribute('data-navigation-mode')).toBe('hand')
+    fireEvent.keyUp(window, { key: ' ', code: 'Space' })
+    expect(stage?.getAttribute('data-navigation-mode')).toBe('zoom')
+
+    fireEvent.wheel(stage!, { ctrlKey: true, deltaY: -100 })
+    expect(zoomSlider?.value).toBe('13')
+    fireEvent.keyDown(window, { key: '0', ctrlKey: true })
+    expect(zoomSlider?.value).toBe('1')
+  })
+
   it('keeps drawing tools icon-only and applies the appearance and language settings', async () => {
     const user = userEvent.setup()
     const { container } = render(<App />)
@@ -137,17 +157,19 @@ describe('SpriteForge editor integration', () => {
     const textSizeSlider = within(dialog).getByRole('slider', { name: 'Tamanho do texto' })
 
     expect(textSizeSlider.getAttribute('min')).toBe('12')
-    expect(textSizeSlider.getAttribute('max')).toBe('16')
-    fireEvent.change(textSizeSlider, { target: { value: '16' } })
+    expect(textSizeSlider.getAttribute('max')).toBe('32')
+    fireEvent.change(textSizeSlider, { target: { value: '32' } })
     await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Tema' }), 'light')
     await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Idioma' }), 'en')
 
     const app = container.querySelector('.spriteforge-app')
+    expect(within(dialog).getByText('32px')).toBeTruthy()
     expect(app?.getAttribute('data-text-size')).toBe('16')
     expect(app?.getAttribute('style')).toContain('--text-scale: 1.23')
     expect(app?.getAttribute('data-theme')).toBe('light')
     expect(app?.getAttribute('lang')).toBe('en')
     expect(screen.getByRole('heading', { name: 'Tools' })).toBeTruthy()
+    expect(screen.getByText('Screen limit: 16px')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Pencil' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy()
   })

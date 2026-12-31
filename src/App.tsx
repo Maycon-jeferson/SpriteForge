@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
+import type {
+  CSSProperties,
+  PointerEvent as ReactPointerEvent,
+} from 'react'
 import {
   assertDimensions,
   cloneGrid,
@@ -37,6 +40,7 @@ import {
 type Tool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'rectFill'
 type UiLanguage = 'pt-BR' | 'en'
 type UiTheme = 'dark' | 'light'
+type NavigationMode = 'hand' | 'zoom' | null
 type IconName = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rectangle' | 'settings' | 'help' | 'folder' | 'save' | 'add' | 'download' | 'undo' | 'redo' | 'flip-h' | 'flip-v' | 'trash' | 'eye' | 'eye-off' | 'play' | 'pause' | 'move' | 'close' | 'duplicate' | 'rename' | 'lock' | 'unlock' | 'up' | 'down' | 'copy' | 'import' | 'layers' | 'grid' | 'star'
 
 function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
@@ -70,7 +74,9 @@ const ENGLISH_UI: Record<string, string> = {
   'Espelhar H': 'Flip H',
   'Espelhar V': 'Flip V',
   'Limpar camada': 'Clear layer',
-  'Atalhos: B · E · G · I · L · R · Ctrl+Z': 'Shortcuts: B · E · G · I · L · R · Ctrl+Z',
+  'Atalhos: B/E/G/I/L/R · H mão · Z zoom · Espaço arrastar · Ctrl+roda zoom · Ctrl+0 ajustar': 'Shortcuts: B/E/G/I/L/R · H hand · Z zoom · Space drag · Ctrl+wheel zoom · Ctrl+0 fit',
+  'Arraste com Espaço ou botão do meio; Ctrl+roda amplia; H mão; Z zoom; Alt+clique reduz; Ctrl+0 ajusta': 'Drag with Space or middle mouse; Ctrl+wheel zooms; H hand; Z zoom; Alt+click zooms out; Ctrl+0 fits',
+  'Área de desenho': 'Drawing area',
   'Cor ativa:': 'Active color:',
   'Paleta de cores': 'Color palette',
   'Transparente': 'Transparent',
@@ -134,6 +140,7 @@ const ENGLISH_UI: Record<string, string> = {
   'Fechar ajuda': 'Close help',
   'Personalize a aparência e o idioma do editor.': 'Customize the editor appearance and language.',
   'Selecione um idioma da interface, um tema e o tamanho de texto mais confortável.': 'Choose the interface language, a theme, and a comfortable text size.',
+  'Limite desta resolução': 'Screen limit',
   'Copie o prompt abaixo e cole-o em uma IA que gere texto. Preencha a descrição, dimensões, quantidade de frames e FPS.': 'Copy the prompt below and paste it into a text-generating AI. Fill in the description, dimensions, frame count, and FPS.',
   'Peça o SFT completo em texto puro. Se a IA incluir explicações ou blocos Markdown, peça para retornar somente o conteúdo SFT.': 'Request the complete SFT as plain text. If the AI adds explanations or Markdown, ask for only the SFT content.',
   'Traga o resultado para o editor: cole no campo “Linguagem textual SFT” e clique em “Interpretar”, ou salve como arquivo .SFT e use “Importar .SFT”.': 'Bring the result into the editor: paste it into “SFT text language” and click “Apply”, or save it as an .SFT file and use “Import .SFT”.',
@@ -161,6 +168,12 @@ function translateUi(text: string, language: UiLanguage) {
   if (text.startsWith('Armazenamento indisponível: ')) return `Local storage unavailable: ${text.slice('Armazenamento indisponível: '.length)}`
   if (text.startsWith('Falha ao salvar: ')) return `Save failed: ${text.slice('Falha ao salvar: '.length)}`
   return ENGLISH_UI[text] ?? text
+}
+
+function getMaxUiTextSize(width: number, height: number) {
+  const scaledLimit = Math.floor(16 * Math.min(width / 1072, height / 705))
+  const minimumLimit = width >= 800 && height >= 600 ? 16 : 12
+  return Math.min(32, Math.max(minimumLimit, scaledLimit))
 }
 
 const SFT_AI_PROMPT = `Sua tarefa é APENAS escrever um arquivo de texto SFT (formato textual utilizado pelo SpriteForge.). NÃO crie, gere, desenhe, renderize ou anexe uma imagem. Não use ferramentas de geração de imagem. Represente o desenho somente com os caracteres do mapa SFT abaixo.
@@ -263,6 +276,10 @@ function App() {
   const [activeFrameIndex, setActiveFrameIndex] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [showOnionSkin, setShowOnionSkin] = useState(true)
+  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 })
+  const [navigationMode, setNavigationMode] = useState<NavigationMode>(null)
+  const [spacePressed, setSpacePressed] = useState(false)
+  const [isPanning, setIsPanning] = useState(false)
   const [textCode, setTextCode] = useState('')
   const [textErrors, setTextErrors] = useState<SftParseError[]>([])
   const [textStatus, setTextStatus] = useState('Formato válido')
@@ -274,6 +291,9 @@ function App() {
   const [uiLanguage, setUiLanguage] = useState<UiLanguage>('pt-BR')
   const [uiTheme, setUiTheme] = useState<UiTheme>('dark')
   const [uiTextSize, setUiTextSize] = useState(13)
+  const [maxUiTextSize, setMaxUiTextSize] = useState(() =>
+    getMaxUiTextSize(window.innerWidth, window.innerHeight),
+  )
   const [aiSpriteDescription, setAiSpriteDescription] = useState('')
   const [promptCopyStatus, setPromptCopyStatus] = useState('')
   const [storageReady, setStorageReady] = useState(false)
@@ -283,6 +303,15 @@ function App() {
   const textInitializedRef = useRef(false)
   const storageInitializedRef = useRef(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const panOffsetRef = useRef(panOffset)
+  const spacePressedRef = useRef(false)
+  const panGestureRef = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    startOffset: { x: number; y: number }
+  } | null>(null)
   const sftFileInputRef = useRef<HTMLInputElement>(null)
   const lineGutterRef = useRef<HTMLDivElement>(null)
   const drawingRef = useRef(false)
@@ -300,9 +329,19 @@ function App() {
     '{{SPRITE_DESCRIPTION}}',
     aiSpriteDescription.trim() || '[descreva o personagem ou objeto, pose, estilo e cores]',
   )
+  const appliedUiTextSize = Math.min(uiTextSize, maxUiTextSize)
   const appStyle: CSSProperties & { '--text-scale': string } = {
-    '--text-scale': (uiTextSize / 13).toFixed(2),
+    '--text-scale': (appliedUiTextSize / 13).toFixed(2),
   }
+
+  useEffect(() => {
+    function updateTextSizeLimit() {
+      setMaxUiTextSize(getMaxUiTextSize(window.innerWidth, window.innerHeight))
+    }
+
+    window.addEventListener('resize', updateTextSizeLimit)
+    return () => window.removeEventListener('resize', updateTextSizeLimit)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -486,20 +525,104 @@ function App() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
-      if (event.ctrlKey && event.key.toLowerCase() === 'z') {
+      if (
+        event.target instanceof HTMLElement &&
+        (event.target.isContentEditable ||
+          event.target.closest('textarea, select, input:not([type="range"])'))
+      ) return
+      if (event.code === 'Space') {
+        if (
+          event.target instanceof HTMLElement &&
+          event.target.closest('button, a, [role="button"], input[type="range"]')
+        ) return
         event.preventDefault()
-        undo()
-      } else if (event.ctrlKey && event.key.toLowerCase() === 'y') {
+        spacePressedRef.current = true
+        setSpacePressed(true)
+        return
+      }
+
+      const key = event.key.toLowerCase()
+      const modifierPressed = event.ctrlKey || event.metaKey
+      if (modifierPressed && key === '0') {
+        event.preventDefault()
+        fitCanvas()
+      } else if (modifierPressed && key === 'z') {
+        event.preventDefault()
+        if (event.shiftKey) redo()
+        else undo()
+      } else if (modifierPressed && key === 'y') {
         event.preventDefault()
         redo()
+      } else if (modifierPressed && (key === '+' || key === '=' || key === '-')) {
+        event.preventDefault()
+        adjustZoom(key === '-' ? -1 : 1)
+      } else if (key === 'h') {
+        event.preventDefault()
+        setNavigationMode('hand')
+      } else if (key === 'z') {
+        event.preventDefault()
+        setNavigationMode('zoom')
+      } else if (key === 'escape') {
+        setNavigationMode(null)
       } else {
-        const shortcuts: Record<string, Tool> = { b: 'pencil', e: 'eraser', g: 'fill', i: 'eyedropper', l: 'line', r: 'rect' }
-        if (shortcuts[event.key.toLowerCase()]) setTool(shortcuts[event.key.toLowerCase()])
+        const shortcuts: Record<string, Tool> = {
+          b: 'pencil',
+          e: 'eraser',
+          g: 'fill',
+          i: 'eyedropper',
+          l: 'line',
+          r: 'rect',
+        }
+        const nextTool = shortcuts[key]
+        if (nextTool) {
+          setTool(nextTool)
+          setNavigationMode(null)
+        } else if (
+          event.key === '+' ||
+          event.key === '=' ||
+          event.code === 'NumpadAdd' ||
+          event.key === '-' ||
+          event.code === 'NumpadSubtract'
+        ) {
+          event.preventDefault()
+          adjustZoom(event.key === '-' || event.code === 'NumpadSubtract' ? -1 : 1)
+        }
       }
     }
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (event.code === 'Space') {
+        spacePressedRef.current = false
+        setSpacePressed(false)
+      }
+    }
+    const handleWindowBlur = () => {
+      spacePressedRef.current = false
+      setSpacePressed(false)
+      panGestureRef.current = null
+      setIsPanning(false)
+    }
     window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    window.addEventListener('keyup', handleKeyUp)
+    window.addEventListener('blur', handleWindowBlur)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('keyup', handleKeyUp)
+      window.removeEventListener('blur', handleWindowBlur)
+    }
+  })
+
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!stage) return
+
+    const handleWheel = (event: WheelEvent) => {
+      if ((!event.ctrlKey && !event.metaKey) || event.deltaY === 0) return
+      event.preventDefault()
+      zoomAtPoint(event.clientX, event.clientY, event.deltaY < 0 ? 1 : -1)
+    }
+
+    stage.addEventListener('wheel', handleWheel, { passive: false })
+    return () => stage.removeEventListener('wheel', handleWheel)
   })
 
   function pushHistory(snapshot: SpriteProject) {
@@ -641,7 +764,95 @@ function App() {
     }
   }
 
+  function updatePanOffset(nextOffset: { x: number; y: number }) {
+    panOffsetRef.current = nextOffset
+    setPanOffset(nextOffset)
+  }
+
+  function zoomAtPoint(clientX: number, clientY: number, direction: number) {
+    const canvas = canvasRef.current
+    if (!stageRef.current || !canvas) return
+
+    const nextZoom = Math.max(1, Math.min(32, zoom + direction))
+    if (nextZoom === zoom) return
+
+    const canvasRect = canvas.getBoundingClientRect()
+    const nextWidth = canvasRect.width + project.width * (nextZoom - zoom)
+    const nextHeight = canvasRect.height + project.height * (nextZoom - zoom)
+    const canvasX = (clientX - canvasRect.left) * project.width / canvasRect.width
+    const canvasY = (clientY - canvasRect.top) * project.height / canvasRect.height
+    const nextLeft = canvasRect.left - panOffsetRef.current.x + (canvasRect.width - nextWidth) / 2
+    const nextTop = canvasRect.top - panOffsetRef.current.y + (canvasRect.height - nextHeight) / 2
+
+    updatePanOffset({
+      x: clientX - nextLeft - canvasX * nextWidth / project.width,
+      y: clientY - nextTop - canvasY * nextHeight / project.height,
+    })
+    setZoom(nextZoom)
+  }
+
+  function adjustZoom(direction: number) {
+    const stageRect = stageRef.current?.getBoundingClientRect()
+    if (!stageRect) return
+    zoomAtPoint(stageRect.left + stageRect.width / 2, stageRect.top + stageRect.height / 2, direction)
+  }
+
+  function fitCanvas() {
+    const stage = stageRef.current
+    if (!stage) return
+
+    const stageStyle = window.getComputedStyle(stage)
+    const availableWidth =
+      stage.clientWidth -
+      (Number.parseFloat(stageStyle.paddingLeft) || 0) -
+      (Number.parseFloat(stageStyle.paddingRight) || 0)
+    const availableHeight =
+      stage.clientHeight -
+      (Number.parseFloat(stageStyle.paddingTop) || 0) -
+      (Number.parseFloat(stageStyle.paddingBottom) || 0)
+    const fitZoom = Math.floor(Math.min(availableWidth / project.width, availableHeight / project.height))
+    setZoom(Math.max(1, Math.min(32, fitZoom)))
+    updatePanOffset({ x: 0, y: 0 })
+  }
+
+  function handleStagePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button === 0) event.currentTarget.focus({ preventScroll: true })
+    const shouldPan = spacePressedRef.current || navigationMode === 'hand' || event.button === 1
+    if (navigationMode === 'zoom' && !shouldPan && event.button === 0) {
+      event.preventDefault()
+      zoomAtPoint(event.clientX, event.clientY, event.altKey ? -1 : 1)
+      return
+    }
+    if (!shouldPan) return
+
+    event.preventDefault()
+    panGestureRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startOffset: panOffsetRef.current,
+    }
+    setIsPanning(true)
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  function handleStagePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const gesture = panGestureRef.current
+    if (!gesture || gesture.pointerId !== event.pointerId) return
+    updatePanOffset({
+      x: gesture.startOffset.x + event.clientX - gesture.startX,
+      y: gesture.startOffset.y + event.clientY - gesture.startY,
+    })
+  }
+
+  function handleStagePointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+    if (panGestureRef.current?.pointerId !== event.pointerId) return
+    panGestureRef.current = null
+    setIsPanning(false)
+  }
+
   function handlePointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (spacePressedRef.current || navigationMode !== null || event.button === 1) return
     const position = getPosition(event)
     setCoords(position)
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -1035,7 +1246,7 @@ function App() {
     <div
       className="spriteforge-app"
       data-theme={uiTheme}
-      data-text-size={uiTextSize}
+      data-text-size={appliedUiTextSize}
       lang={uiLanguage}
       style={appStyle}
     >
@@ -1069,7 +1280,11 @@ function App() {
                 type="button"
                 key={item.id}
                 className={`tool ${tool === item.id ? 'active' : ''}`}
-                onClick={() => setTool(item.id)}
+                onClick={(event) => {
+                  setTool(item.id)
+                  setNavigationMode(null)
+                  if (event.detail > 0) stageRef.current?.focus({ preventScroll: true })
+                }}
                 aria-label={item.label}
                 title={item.label}
               >
@@ -1084,7 +1299,7 @@ function App() {
             <button className="full" onClick={resizeDocument}>{t('Redimensionar tela')}</button>
             <label className="field grade-field"><span className="icon-label"><Icon name="grid" size={16} />{t('Grade')}</span> <input type="checkbox" checked={showGrid} onChange={(event) => setShowGrid(event.target.checked)} /></label>
             <label className="field">{t('Zoom')} <b>{zoom}×</b></label>
-            <input type="range" min="4" max="32" value={zoom} onChange={(event) => setZoom(Number(event.target.value))} />
+            <input type="range" min="1" max="32" value={zoom} onChange={(event) => setZoom(Number(event.target.value))} />
           </div>
           <div className="section history-section">
             <h3>{t('Histórico')}</h3>
@@ -1097,7 +1312,7 @@ function App() {
               <button onClick={() => flip('vertical')}><Icon name="flip-v" size={15} />{t('Espelhar V')}</button>
               <button onClick={clearCanvas}><Icon name="trash" size={15} />{t('Limpar camada')}</button>
             </div>
-            <p className="hint">{t('Atalhos: B · E · G · I · L · R · Ctrl+Z')}</p>
+            <p className="hint">{t('Atalhos: B/E/G/I/L/R · H mão · Z zoom · Espaço arrastar · Ctrl+roda zoom · Ctrl+0 ajustar')}</p>
           </div>
         </aside>
 
@@ -1110,11 +1325,26 @@ function App() {
             <button onClick={exportPng} className="active"><Icon name="download" />{t('Exportar PNG')}</button>
           </div>
 
-          <div className="stage">
+          <div
+            ref={stageRef}
+            className={`stage ${spacePressed || navigationMode === 'hand' ? 'pan-mode' : ''} ${navigationMode === 'zoom' ? 'zoom-mode' : ''} ${isPanning ? 'is-panning' : ''}`}
+            data-navigation-mode={spacePressed ? 'hand' : navigationMode ?? 'draw'}
+            tabIndex={0}
+            aria-label={t('Área de desenho')}
+            title={t('Arraste com Espaço ou botão do meio; Ctrl+roda amplia; H mão; Z zoom; Alt+clique reduz; Ctrl+0 ajusta')}
+            onPointerDown={handleStagePointerDown}
+            onPointerMove={handleStagePointerMove}
+            onPointerUp={handleStagePointerUp}
+            onPointerCancel={handleStagePointerUp}
+          >
             <canvas
               ref={canvasRef}
               className="pixel-canvas"
-              style={{ width: project.width * zoom, height: project.height * zoom }}
+              style={{
+                width: project.width * zoom,
+                height: project.height * zoom,
+                transform: `translate(${panOffset.x}px, ${panOffset.y}px)`,
+              }}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
@@ -1360,17 +1590,24 @@ function App() {
             </div>
             <label className="settings-field">
               <span>{t('Tamanho do texto')}</span>
-              <div className="settings-range">
-                <input
-                  type="range"
-                  aria-label={t('Tamanho do texto')}
-                  min="12"
-                  max="16"
-                  step="1"
-                  value={uiTextSize}
-                  onChange={(event) => setUiTextSize(Number(event.target.value))}
-                />
-                <output>{uiTextSize}px</output>
+              <div className="settings-size-control">
+                <div className="settings-range">
+                  <input
+                    type="range"
+                    aria-label={t('Tamanho do texto')}
+                    min="12"
+                    max="32"
+                    step="1"
+                    value={uiTextSize}
+                    onChange={(event) => setUiTextSize(Number(event.target.value))}
+                  />
+                  <output>{uiTextSize}px</output>
+                </div>
+                {uiTextSize > appliedUiTextSize && (
+                  <small className="settings-size-limit">
+                    {t('Limite desta resolução')}: {appliedUiTextSize}px
+                  </small>
+                )}
               </div>
             </label>
             <label className="settings-field">

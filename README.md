@@ -39,6 +39,9 @@ npm run preview
 A versão atual inclui Canvas de alta precisão, zoom, grade, lápis, borracha, preenchimento,
 conta-gotas, linha, retângulo, retângulo preenchido, espelhamento, limpar, redimensionar,
 desfazer/refazer e exportação PNG com transparência.
+Para navegar no Canvas, arraste com Espaço ou botão do meio, use Ctrl+roda para ampliar sob
+o cursor, H para mão, Z para zoom, Alt+clique para reduzir, +/- para ajustar o zoom e Ctrl+0
+para enquadrar o sprite.
 
 ## Etapa 3 — Sistema de camadas
 
@@ -84,5 +87,6 @@ de símbolos/versões e não executa conteúdo importado. PNGs e spritesheets t�
 O guia SFT e o sprite de exemplo acompanham o projeto. Execute `npm test` e `npm run build`
 antes de distribuir; o build pode ser conferido localmente com `npm run preview`.
 A barra de ferramentas mostra ícones com rótulos acessíveis; Configurações permite ajustar
-o tamanho do texto de 12 a 16 px, alternar entre temas escuro e claro e escolher português
-ou inglês. A timeline apresenta miniaturas dos frames em uma faixa visual.
+o tamanho do texto de 12 a 32 px, alternar entre temas escuro e claro e escolher português
+ou inglês. Em telas menores, o tamanho aplicado é limitado para manter os controles visíveis;
+o limite atual aparece nas configurações. A timeline apresenta miniaturas dos frames em uma faixa visual.
