@@ -12,6 +12,8 @@ import {
 } from './core/sprite/model'
 import { drawLine, drawRectangle, floodFill, flipGrid } from './core/sprite/drawing'
 import { addLayer, createLayer, duplicateLayer, moveLayer, removeLayer } from './core/layers/operations'
+import { addFrame, createFrame, duplicateFrame, moveFrame, removeFrame } from './core/animation/operations'
+import { MAX_FRAMES } from './core/sprite/model'
 
 type Tool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'rectFill'
 
@@ -31,13 +33,16 @@ function App() {
   const [documentWidth, setDocumentWidth] = useState(project.width)
   const [documentHeight, setDocumentHeight] = useState(project.height)
   const [activeLayerId, setActiveLayerId] = useState('layer-1')
+  const [activeFrameIndex, setActiveFrameIndex] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const playTimerRef = useRef<number | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const drawingRef = useRef(false)
   const shapeStartRef = useRef<{ x: number; y: number } | null>(null)
   const shapeBaseRef = useRef<SpriteProject | null>(null)
   const strokeMovedRef = useRef(false)
 
-  const activeFrame = project.frames[0]
+  const activeFrame = project.frames[activeFrameIndex] ?? project.frames[0]
   const activeLayer =
     activeFrame.layers.find((layer) => layer.id === activeLayerId) ?? activeFrame.layers[0]
   const activeColor =
@@ -54,7 +59,7 @@ function App() {
     context.imageSmoothingEnabled = false
     context.clearRect(0, 0, canvas.width, canvas.height)
 
-    for (const layer of project.frames[0].layers) {
+    for (const layer of activeFrame.layers) {
       if (!layer.visible) continue
       for (let y = 0; y < project.height; y += 1) {
         for (let x = 0; x < project.width; x += 1) {
@@ -82,7 +87,22 @@ function App() {
       }
       context.stroke()
     }
-  }, [project, zoom, showGrid])
+  }, [project, zoom, showGrid, activeFrameIndex])
+
+  useEffect(() => {
+    if (!playing) {
+      if (playTimerRef.current !== null) window.clearInterval(playTimerRef.current)
+      playTimerRef.current = null
+      return
+    }
+    playTimerRef.current = window.setInterval(() => {
+      setActiveFrameIndex((index) => (index + 1) % project.frames.length)
+    }, 1000 / project.fps)
+    return () => {
+      if (playTimerRef.current !== null) window.clearInterval(playTimerRef.current)
+      playTimerRef.current = null
+    }
+  }, [playing, project.fps, project.frames.length])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -127,7 +147,7 @@ function App() {
     setProject((current) => ({
       ...current,
       frames: current.frames.map((frame, frameIndex) =>
-        frameIndex === 0
+        frameIndex === activeFrameIndex
           ? {
               ...frame,
               layers: frame.layers.map((layer) =>
@@ -199,8 +219,8 @@ function App() {
     if (shapeStartRef.current && shapeBaseRef.current) {
       const start = shapeStartRef.current
       const baseGrid =
-        shapeBaseRef.current.frames[0].layers.find((layer) => layer.id === activeLayerId)?.pixels ??
-        shapeBaseRef.current.frames[0].layers[0].pixels
+        shapeBaseRef.current.frames[activeFrameIndex].layers.find((layer) => layer.id === activeLayerId)?.pixels ??
+        shapeBaseRef.current.frames[activeFrameIndex].layers[0].pixels
       const next =
         tool === 'line'
           ? drawLine(baseGrid, start.x, start.y, position.x, position.y, activeSymbol)
@@ -268,7 +288,7 @@ function App() {
     setProject((current) => ({
       ...current,
       frames: current.frames.map((frame, index) =>
-        index === 0
+        index === activeFrameIndex
           ? addLayer(frame, createLayer(current.width, current.height, `Camada ${frame.layers.length + 1}`, id))
           : frame,
       ),
@@ -287,7 +307,7 @@ function App() {
     setProject((current) => ({
       ...current,
       frames: current.frames.map((frame, index) =>
-        index === 0 ? addLayer(frame, copy) : frame,
+        index === activeFrameIndex ? addLayer(frame, copy) : frame,
       ),
     }))
     setActiveLayerId(id)
@@ -299,7 +319,7 @@ function App() {
       pushHistory(project)
       setProject((current) => ({
         ...current,
-        frames: current.frames.map((frame, index) => (index === 0 ? nextFrame : frame)),
+        frames: current.frames.map((frame, index) => (index === activeFrameIndex ? nextFrame : frame)),
       }))
       setActiveLayerId(nextFrame.layers[nextFrame.layers.length - 1].id)
     } catch (error) {
@@ -314,7 +334,7 @@ function App() {
     setProject((current) => ({
       ...current,
       frames: current.frames.map((frame, index) =>
-        index === 0
+        index === activeFrameIndex
           ? {
               ...frame,
               layers: frame.layers.map((layer) =>
@@ -331,7 +351,7 @@ function App() {
     setProject((current) => ({
       ...current,
       frames: current.frames.map((frame, index) =>
-        index === 0
+        index === activeFrameIndex
           ? {
               ...frame,
               layers: frame.layers.map((layer) =>
@@ -348,9 +368,70 @@ function App() {
     setProject((current) => ({
       ...current,
       frames: current.frames.map((frame, index) =>
-        index === 0 ? moveLayer(frame, activeLayer.id, direction) : frame,
+        index === activeFrameIndex ? moveLayer(frame, activeLayer.id, direction) : frame,
       ),
     }))
+  }
+
+  function selectFrame(index: number) {
+    if (playing) setPlaying(false)
+    setActiveFrameIndex(index)
+    const frame = project.frames[index]
+    setActiveLayerId(frame.layers[frame.layers.length - 1].id)
+  }
+
+  function addNewFrame() {
+    try {
+      pushHistory(project)
+      const id = `frame-${Date.now()}`
+      setProject((current) =>
+        addFrame(current, createFrame(current.width, current.height, id)),
+      )
+      setActiveFrameIndex(project.frames.length)
+      setActiveLayerId(`${id}-layer-1`)
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Não foi possível adicionar o frame.')
+    }
+  }
+
+  function duplicateActiveFrame() {
+    try {
+      if (project.frames.length >= MAX_FRAMES) throw new Error(`Uma animação pode conter no máximo ${MAX_FRAMES} frames.`)
+      pushHistory(project)
+      const id = `frame-${Date.now()}`
+      const copy = duplicateFrame(activeFrame, id)
+      setProject((current) => ({
+        ...current,
+        frames: [
+          ...current.frames.slice(0, activeFrameIndex + 1),
+          copy,
+          ...current.frames.slice(activeFrameIndex + 1),
+        ],
+      }))
+      setActiveFrameIndex(activeFrameIndex + 1)
+      setActiveLayerId(`${id}-layer-1`)
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Não foi possível duplicar o frame.')
+    }
+  }
+
+  function deleteActiveFrame() {
+    try {
+      const next = removeFrame(project, activeFrameIndex)
+      pushHistory(project)
+      setProject(next)
+      setActiveFrameIndex((index) => Math.max(0, Math.min(index, next.frames.length - 1)))
+      const nextIndex = Math.max(0, Math.min(activeFrameIndex, next.frames.length - 1))
+      setActiveLayerId(next.frames[nextIndex].layers[next.frames[nextIndex].layers.length - 1].id)
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Não foi possível excluir o frame.')
+    }
+  }
+
+  function reorderActiveFrame(targetIndex: number) {
+    pushHistory(project)
+    setProject((current) => moveFrame(current, activeFrameIndex, targetIndex))
+    setActiveFrameIndex(targetIndex)
   }
 
   function exportPng() {
@@ -360,7 +441,7 @@ function App() {
     const context = output.getContext('2d')
     if (!context) return
     context.clearRect(0, 0, output.width, output.height)
-    for (const layer of project.frames[0].layers) {
+    for (const layer of activeFrame.layers) {
       if (!layer.visible) continue
       for (let y = 0; y < project.height; y += 1) {
         for (let x = 0; x < project.width; x += 1) {
@@ -471,16 +552,45 @@ function App() {
           </div>
 
           <div className="panel timeline">
-            <div className="row">
+            <div className="row timeline-heading">
               <h3>Frames / animação</h3>
               <div className="spacer" />
-              <button>＋ Frame</button>
-              <button>Duplicar</button>
+              <button type="button" onClick={addNewFrame}>＋ Frame</button>
+              <button type="button" onClick={duplicateActiveFrame}>Duplicar</button>
+              <button type="button" onClick={deleteActiveFrame} disabled={project.frames.length === 1}>Excluir</button>
             </div>
             <div className="frames">
               {project.frames.map((frame, index) => (
-                <button className="frame active" key={frame.id}>Frame {index + 1}</button>
+                <button
+                  type="button"
+                  className={`frame ${index === activeFrameIndex ? 'active' : ''}`}
+                  key={frame.id}
+                  onClick={() => selectFrame(index)}
+                >
+                  <span>Frame {index + 1}</span>
+                </button>
               ))}
+            </div>
+            <div className="row playback">
+              <button type="button" onClick={() => setPlaying((value) => !value)}>
+                {playing ? '■ Pausar' : '▶ Reproduzir'}
+              </button>
+              <label className="field">FPS
+                <input
+                  type="number"
+                  min="1"
+                  max="30"
+                  value={project.fps}
+                  onChange={(event) =>
+                    setProject((current) => ({
+                      ...current,
+                      fps: Math.max(1, Math.min(30, Number(event.target.value) || 1)),
+                    }))
+                  }
+                />
+              </label>
+              <button type="button" onClick={() => reorderActiveFrame(Math.max(0, activeFrameIndex - 1))} disabled={activeFrameIndex === 0}>← Mover</button>
+              <button type="button" onClick={() => reorderActiveFrame(Math.min(project.frames.length - 1, activeFrameIndex + 1))} disabled={activeFrameIndex === project.frames.length - 1}>Mover →</button>
             </div>
           </div>
         </section>
@@ -543,7 +653,7 @@ function App() {
                         setProject((current) => ({
                           ...current,
                           frames: current.frames.map((frame, index) =>
-                            index === 0
+                            index === activeFrameIndex
                               ? {
                                   ...frame,
                                   layers: frame.layers.map((item) =>

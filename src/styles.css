@@ -45,6 +45,12 @@ input[type="number"] { width: 72px; }
 .quick-actions { flex-wrap: wrap; margin-top: 8px; }
 .frames { display: flex; gap: 7px; }
 .frame { min-width: 58px; }
+.timeline-heading { flex-wrap: wrap; }
+.timeline-heading h3 { margin: 0; }
+.frame.active { border-color: var(--accent); background: #344c85; }
+.playback { margin-top: 8px; }
+.playback .field { margin: 0; }
+.playback input[type="number"] { width: 64px; }
 
 .palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
 .swatch { border: 1px solid var(--line); border-radius: 8px; padding: 5px; background: #11151b; display: flex; align-items: center; gap: 5px; }

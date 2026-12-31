@@ -35,3 +35,8 @@ desfazer/refazer e exportação PNG com transparência.
 O frame atual permite criar, duplicar, renomear, excluir, selecionar, mostrar, ocultar,
 bloquear e alterar a ordem das camadas. A composição respeita a ordem visual e o desenho
 alvo é sempre a camada ativa.
+
+## Etapa 4 — Animação e timeline
+
+A aplicação permite adicionar, duplicar, excluir, selecionar e reordenar frames. Cada frame
+mantém suas próprias camadas. A reprodução respeita o FPS configurado e a ordem da timeline.
