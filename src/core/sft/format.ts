@@ -95,6 +95,10 @@ export function sftSourceForInterpretation(source: string): string {
   return source.trim() ? source : EXAMPLE_SFT
 }
 
+export function countTextLines(source: string): number {
+  return source.length === 0 ? 0 : source.split(/\r\n|\r|\n/).length
+}
+
 function hexColor(value: string): boolean {
   return /^#[0-9A-F]{6}$/i.test(value)
 }

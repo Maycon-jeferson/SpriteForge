@@ -16,6 +16,7 @@ import { addFrame, createFrame, duplicateFrame, moveFrame, removeFrame } from '.
 import { MAX_FRAMES } from './core/sprite/model'
 import {
   EXAMPLE_SFT,
+  countTextLines,
   parseSft,
   serializeSft,
   sftSourceForInterpretation,
@@ -1027,7 +1028,12 @@ function App() {
             </div>
           </div>
           <div className="panel text-panel">
-            <h3>Linguagem textual SFT</h3>
+            <div className="row text-panel-heading">
+              <h3>Linguagem textual SFT</h3>
+              <span className="line-count">
+                {countTextLines(textCode || EXAMPLE_SFT)} linhas
+              </span>
+            </div>
             <textarea
               className={textErrors.length ? 'text-code error' : 'text-code'}
               value={textCode}

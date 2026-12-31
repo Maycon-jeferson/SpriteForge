@@ -47,6 +47,7 @@ O frame anterior pode ser exibido como fantasma opcional sobre o Canvas, sem ser
 O projeto pode ser editado no formato SFT em um painel textual dedicado. O parser valida
 versão, dimensões, paleta, frames, camadas e mapas de pixels, com erros indicando a linha.
 Texto válido atualiza o visual após debounce; texto inválido preserva o último projeto válido.
+O painel também mostra a contagem de linhas do texto atual ou do exemplo placeholder.
 
 ## Etapa 6 — Importação e exportação
 

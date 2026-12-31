@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { EXAMPLE_SFT, parseSft, serializeSft, sftSourceForInterpretation } from './format'
+import {
+  countTextLines,
+  EXAMPLE_SFT,
+  parseSft,
+  serializeSft,
+  sftSourceForInterpretation,
+} from './format'
 import { createInitialProject } from '../sprite/model'
 
 describe('SpriteForge Text Format', () => {
@@ -16,6 +22,11 @@ describe('SpriteForge Text Format', () => {
   it('uses the example when interpreting an empty editor', () => {
     expect(sftSourceForInterpretation('  \n')).toBe(EXAMPLE_SFT)
     expect(sftSourceForInterpretation('custom sft')).toBe('custom sft')
+  })
+
+  it('counts text lines across Windows and Unix line endings', () => {
+    expect(countTextLines('')).toBe(0)
+    expect(countTextLines('one\ntwo\r\nthree')).toBe(3)
   })
   it('serializes and parses a project', () => {
     const project = createInitialProject('Teste')

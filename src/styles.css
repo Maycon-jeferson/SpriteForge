@@ -73,6 +73,9 @@ input[type="number"] { width: 72px; }
 .layer-controls { flex-wrap: wrap; margin-top: 8px; }
 .layer-controls button { flex: 1; min-width: 72px; padding: 6px 7px; font-size: 12px; }
 .text-panel { margin-top: 12px; }
+.text-panel-heading { justify-content: space-between; }
+.text-panel-heading h3 { margin-bottom: 10px; }
+.line-count { margin-bottom: 10px; color: var(--muted); font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; }
 .text-code { width: 100%; min-height: 220px; resize: vertical; background: #0e1217; color: #dce6f4; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 11px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; tab-size: 2; }
 .text-code.error { border-color: #ff7272; }
 .text-actions { margin-top: 8px; flex-wrap: wrap; }
