@@ -29,3 +29,9 @@ npm run build
 A versão atual inclui Canvas de alta precisão, zoom, grade, lápis, borracha, preenchimento,
 conta-gotas, linha, retângulo, retângulo preenchido, espelhamento, limpar, redimensionar,
 desfazer/refazer e exportação PNG com transparência.
+
+## Etapa 3 — Sistema de camadas
+
+O frame atual permite criar, duplicar, renomear, excluir, selecionar, mostrar, ocultar,
+bloquear e alterar a ordem das camadas. A composição respeita a ordem visual e o desenho
+alvo é sempre a camada ativa.

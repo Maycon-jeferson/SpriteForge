@@ -51,7 +51,17 @@ input[type="number"] { width: 72px; }
 .swatch.selected { outline: 2px solid var(--accent); }
 .chip { width: 24px; height: 24px; border-radius: 5px; border: 1px solid #ffffff30; }
 .sym { font-weight: 800; }
-.layer { justify-content: space-between; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.layers { display: flex; flex-direction: column; gap: 6px; }
+.layer-heading { justify-content: space-between; }
+.layer-heading h3 { margin-bottom: 0; }
+.layer-heading button { padding: 4px 9px; }
+.layer { justify-content: space-between; width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.layer.selected { border-color: var(--accent); background: #263149; }
+.layer-main { display: flex; flex-direction: column; align-items: flex-start; }
+.layer-locked { color: #ffb5b5; font-size: 11px; }
+.layer-actions span { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 5px; }
+.layer-controls { flex-wrap: wrap; margin-top: 8px; }
+.layer-controls button { flex: 1; min-width: 72px; padding: 6px 7px; font-size: 12px; }
 
 @media (max-width: 1050px) {
   .workspace { grid-template-columns: 180px minmax(250px, 1fr); }

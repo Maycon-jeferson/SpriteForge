@@ -5,10 +5,13 @@ import {
   cloneGrid,
   createInitialProject,
   MAX_DIMENSION,
+  MAX_LAYERS,
+  createBlankGrid,
   type PixelGrid,
   type SpriteProject,
 } from './core/sprite/model'
 import { drawLine, drawRectangle, floodFill, flipGrid } from './core/sprite/drawing'
+import { addLayer, createLayer, duplicateLayer, moveLayer, removeLayer } from './core/layers/operations'
 
 type Tool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'rectFill'
 
@@ -27,13 +30,16 @@ function App() {
   const [coords, setCoords] = useState<{ x: number; y: number } | null>(null)
   const [documentWidth, setDocumentWidth] = useState(project.width)
   const [documentHeight, setDocumentHeight] = useState(project.height)
+  const [activeLayerId, setActiveLayerId] = useState('layer-1')
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const drawingRef = useRef(false)
   const shapeStartRef = useRef<{ x: number; y: number } | null>(null)
   const shapeBaseRef = useRef<SpriteProject | null>(null)
   const strokeMovedRef = useRef(false)
 
-  const activeLayer = project.frames[0].layers[0]
+  const activeFrame = project.frames[0]
+  const activeLayer =
+    activeFrame.layers.find((layer) => layer.id === activeLayerId) ?? activeFrame.layers[0]
   const activeColor =
     project.palette.find((entry) => entry.symbol === activeSymbol)?.color ?? '#171717'
 
@@ -124,8 +130,8 @@ function App() {
         frameIndex === 0
           ? {
               ...frame,
-              layers: frame.layers.map((layer, layerIndex) =>
-                layerIndex === 0 ? { ...layer, pixels: cloneGrid(nextGrid) } : layer,
+              layers: frame.layers.map((layer) =>
+                layer.id === activeLayerId ? { ...layer, pixels: cloneGrid(nextGrid) } : layer,
               ),
             }
           : frame,
@@ -147,6 +153,12 @@ function App() {
     event.currentTarget.setPointerCapture(event.pointerId)
     drawingRef.current = true
     strokeMovedRef.current = false
+
+    if (activeLayer.locked) {
+      drawingRef.current = false
+      window.alert('Esta camada está bloqueada.')
+      return
+    }
 
     if (tool === 'eyedropper') {
       setActiveSymbol(activeLayer.pixels[position.y][position.x])
@@ -186,7 +198,9 @@ function App() {
 
     if (shapeStartRef.current && shapeBaseRef.current) {
       const start = shapeStartRef.current
-      const baseGrid = shapeBaseRef.current.frames[0].layers[0].pixels
+      const baseGrid =
+        shapeBaseRef.current.frames[0].layers.find((layer) => layer.id === activeLayerId)?.pixels ??
+        shapeBaseRef.current.frames[0].layers[0].pixels
       const next =
         tool === 'line'
           ? drawLine(baseGrid, start.x, start.y, position.x, position.y, activeSymbol)
@@ -242,6 +256,101 @@ function App() {
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Dimensões inválidas.')
     }
+  }
+
+  function addNewLayer() {
+    if (activeFrame.layers.length >= MAX_LAYERS) {
+      window.alert(`Uma cena pode conter no máximo ${MAX_LAYERS} camadas.`)
+      return
+    }
+    pushHistory(project)
+    const id = `layer-${Date.now()}`
+    setProject((current) => ({
+      ...current,
+      frames: current.frames.map((frame, index) =>
+        index === 0
+          ? addLayer(frame, createLayer(current.width, current.height, `Camada ${frame.layers.length + 1}`, id))
+          : frame,
+      ),
+    }))
+    setActiveLayerId(id)
+  }
+
+  function duplicateActiveLayer() {
+    if (activeFrame.layers.length >= MAX_LAYERS) {
+      window.alert(`Uma cena pode conter no máximo ${MAX_LAYERS} camadas.`)
+      return
+    }
+    pushHistory(project)
+    const id = `layer-${Date.now()}`
+    const copy = duplicateLayer(activeLayer, id)
+    setProject((current) => ({
+      ...current,
+      frames: current.frames.map((frame, index) =>
+        index === 0 ? addLayer(frame, copy) : frame,
+      ),
+    }))
+    setActiveLayerId(id)
+  }
+
+  function removeActiveLayer() {
+    try {
+      const nextFrame = removeLayer(activeFrame, activeLayer.id)
+      pushHistory(project)
+      setProject((current) => ({
+        ...current,
+        frames: current.frames.map((frame, index) => (index === 0 ? nextFrame : frame)),
+      }))
+      setActiveLayerId(nextFrame.layers[nextFrame.layers.length - 1].id)
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Não foi possível excluir a camada.')
+    }
+  }
+
+  function renameActiveLayer() {
+    const name = window.prompt('Nome da camada', activeLayer.name)?.trim()
+    if (!name) return
+    pushHistory(project)
+    setProject((current) => ({
+      ...current,
+      frames: current.frames.map((frame, index) =>
+        index === 0
+          ? {
+              ...frame,
+              layers: frame.layers.map((layer) =>
+                layer.id === activeLayer.id ? { ...layer, name } : layer,
+              ),
+            }
+          : frame,
+      ),
+    }))
+  }
+
+  function toggleActiveLayer(property: 'visible' | 'locked') {
+    pushHistory(project)
+    setProject((current) => ({
+      ...current,
+      frames: current.frames.map((frame, index) =>
+        index === 0
+          ? {
+              ...frame,
+              layers: frame.layers.map((layer) =>
+                layer.id === activeLayer.id ? { ...layer, [property]: !layer[property] } : layer,
+              ),
+            }
+          : frame,
+      ),
+    }))
+  }
+
+  function reorderActiveLayer(direction: 'up' | 'down') {
+    pushHistory(project)
+    setProject((current) => ({
+      ...current,
+      frames: current.frames.map((frame, index) =>
+        index === 0 ? moveLayer(frame, activeLayer.id, direction) : frame,
+      ),
+    }))
   }
 
   function exportPng() {
@@ -402,13 +511,73 @@ function App() {
             </div>
           </div>
           <div className="panel">
-            <h3>Camadas</h3>
-            {project.frames[0].layers.map((layer) => (
-              <div className="row layer" key={layer.id}>
-                <b>{layer.name}</b>
-                <span className="muted">{layer.visible ? 'Visível' : 'Oculta'}</span>
-              </div>
-            ))}
+            <div className="row layer-heading">
+              <h3>Camadas</h3>
+              <button type="button" onClick={addNewLayer} title="Adicionar camada">＋</button>
+            </div>
+            <div className="layers">
+              {[...activeFrame.layers].reverse().map((layer) => (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  className={`row layer ${layer.id === activeLayer.id ? 'selected' : ''}`}
+                  key={layer.id}
+                  onClick={() => setActiveLayerId(layer.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') setActiveLayerId(layer.id)
+                  }}
+                >
+                  <span className="layer-main">
+                    <b>{layer.name}</b>
+                    {layer.locked && <span className="layer-locked">Bloqueada</span>}
+                  </span>
+                  <span className="layer-actions">
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      title={layer.visible ? 'Ocultar camada' : 'Mostrar camada'}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        setActiveLayerId(layer.id)
+                        pushHistory(project)
+                        setProject((current) => ({
+                          ...current,
+                          frames: current.frames.map((frame, index) =>
+                            index === 0
+                              ? {
+                                  ...frame,
+                                  layers: frame.layers.map((item) =>
+                                    item.id === layer.id ? { ...item, visible: !item.visible } : item,
+                                  ),
+                                }
+                              : frame,
+                          ),
+                        }))
+                      }}
+                    >
+                      {layer.visible ? '◉' : '○'}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="row layer-controls">
+              <button type="button" onClick={renameActiveLayer}>Renomear</button>
+              <button type="button" onClick={duplicateActiveLayer}>Duplicar</button>
+              <button type="button" onClick={removeActiveLayer}>Excluir</button>
+            </div>
+            <div className="row layer-controls">
+              <button type="button" onClick={() => toggleActiveLayer('visible')}>
+                {activeLayer.visible ? 'Ocultar' : 'Mostrar'}
+              </button>
+              <button type="button" onClick={() => toggleActiveLayer('locked')}>
+                {activeLayer.locked ? 'Desbloquear' : 'Bloquear'}
+              </button>
+            </div>
+            <div className="row layer-controls">
+              <button type="button" onClick={() => reorderActiveLayer('up')}>Subir</button>
+              <button type="button" onClick={() => reorderActiveLayer('down')}>Descer</button>
+            </div>
           </div>
         </aside>
       </main>
