@@ -37,11 +37,90 @@ import {
   type StoredProject,
 } from './core/storage/indexedDb'
 
-type Tool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'rectFill'
+type Tool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'rectFill' | 'select'
 type UiLanguage = 'pt-BR' | 'en'
 type UiTheme = 'dark' | 'light'
 type NavigationMode = 'hand' | 'zoom' | null
 type IconName = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rectangle' | 'settings' | 'help' | 'folder' | 'save' | 'add' | 'download' | 'undo' | 'redo' | 'flip-h' | 'flip-v' | 'trash' | 'eye' | 'eye-off' | 'play' | 'pause' | 'move' | 'close' | 'duplicate' | 'rename' | 'lock' | 'unlock' | 'up' | 'down' | 'copy' | 'import' | 'layers' | 'grid' | 'star'
+
+const MAX_ZOOM = 64
+type Point = { x: number; y: number }
+type SelectionRect = { x: number; y: number; width: number; height: number }
+type SelectionGesture =
+  | { mode: 'create'; start: Point; clearOnClick: boolean; moved: boolean }
+  | {
+      mode: 'move'
+      start: Point
+      selection: SelectionRect
+      baseGrid: PixelGrid
+      baseProject: SpriteProject
+      delta: Point
+    }
+
+function selectionFromPoints(start: Point, end: Point): SelectionRect {
+  const x = Math.min(start.x, end.x)
+  const y = Math.min(start.y, end.y)
+  return {
+    x,
+    y,
+    width: Math.abs(end.x - start.x) + 1,
+    height: Math.abs(end.y - start.y) + 1,
+  }
+}
+
+function moveSelectionPixels(grid: PixelGrid, selection: SelectionRect, delta: Point): PixelGrid {
+  const result = cloneGrid(grid)
+  for (let y = selection.y; y < selection.y + selection.height; y += 1) {
+    for (let x = selection.x; x < selection.x + selection.width; x += 1) {
+      result[y][x] = '.'
+    }
+  }
+  for (let y = 0; y < selection.height; y += 1) {
+    for (let x = 0; x < selection.width; x += 1) {
+      result[selection.y + delta.y + y][selection.x + delta.x + x] =
+        grid[selection.y + y][selection.x + x]
+    }
+  }
+  return result
+}
+
+function colorToHsv(color: string) {
+  const red = Number.parseInt(color.slice(1, 3), 16) / 255
+  const green = Number.parseInt(color.slice(3, 5), 16) / 255
+  const blue = Number.parseInt(color.slice(5, 7), 16) / 255
+  const maximum = Math.max(red, green, blue)
+  const minimum = Math.min(red, green, blue)
+  const delta = maximum - minimum
+  let hue = 0
+  if (delta !== 0) {
+    if (maximum === red) hue = ((green - blue) / delta) % 6
+    else if (maximum === green) hue = (blue - red) / delta + 2
+    else hue = (red - green) / delta + 4
+    hue *= 60
+    if (hue < 0) hue += 360
+  }
+  return {
+    hue,
+    saturation: maximum === 0 ? 0 : delta / maximum,
+    value: maximum,
+  }
+}
+
+function hsvToColor(hue: number, saturation: number, value: number) {
+  const chroma = value * saturation
+  const secondary = chroma * (1 - Math.abs((hue / 60) % 2 - 1))
+  const offset = value - chroma
+  const [red, green, blue] =
+    hue < 60 ? [chroma, secondary, 0]
+      : hue < 120 ? [secondary, chroma, 0]
+        : hue < 180 ? [0, chroma, secondary]
+          : hue < 240 ? [0, secondary, chroma]
+            : hue < 300 ? [secondary, 0, chroma]
+              : [chroma, 0, secondary]
+  return `#${[red, green, blue]
+    .map((channel) => Math.round((channel + offset) * 255).toString(16).padStart(2, '0'))
+    .join('')}`.toUpperCase()
+}
 
 function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   return <img className="ui-icon" src={`/icons/${name}.png`} width={size} height={size} aria-hidden="true" draggable={false} />
@@ -57,6 +136,12 @@ const ENGLISH_UI: Record<string, string> = {
   'Ferramentas': 'Tools',
   'Lápis': 'Pencil',
   'Borracha': 'Eraser',
+  'Seleção': 'Select',
+  'Roda de cores': 'Color wheel',
+  'Brilho': 'Brightness',
+  'Cores recentes': 'Recent colors',
+  'Escolher cor': 'Choose color',
+  'Usar cor': 'Use color',
   'Preencher': 'Fill',
   'Conta-gotas': 'Eyedropper',
   'Linha': 'Line',
@@ -74,6 +159,8 @@ const ENGLISH_UI: Record<string, string> = {
   'Espelhar H': 'Flip H',
   'Espelhar V': 'Flip V',
   'Limpar camada': 'Clear layer',
+  'Arraste para selecionar; arraste dentro da seleção para mover; Delete apaga': 'Drag to select; drag inside the selection to move; Delete erases',
+  'Atalhos: B/E/G/I/L/R · S seleção · Delete apaga · H mão · Z zoom · Espaço arrastar · Ctrl+roda zoom · Ctrl+0 ajustar': 'Shortcuts: B/E/G/I/L/R · S select · Delete erase · H hand · Z zoom · Space drag · Ctrl+wheel zoom · Ctrl+0 fit',
   'Atalhos: B/E/G/I/L/R · H mão · Z zoom · Espaço arrastar · Ctrl+roda zoom · Ctrl+0 ajustar': 'Shortcuts: B/E/G/I/L/R · H hand · Z zoom · Space drag · Ctrl+wheel zoom · Ctrl+0 fit',
   'Arraste com Espaço ou botão do meio; Ctrl+roda amplia; H mão; Z zoom; Alt+clique reduz; Ctrl+0 ajusta': 'Drag with Space or middle mouse; Ctrl+wheel zooms; H hand; Z zoom; Alt+click zooms out; Ctrl+0 fits',
   'Área de desenho': 'Drawing area',
@@ -268,6 +355,11 @@ function App() {
   const [tool, setTool] = useState<Tool>('pencil')
   const [zoom, setZoom] = useState(12)
   const [showGrid, setShowGrid] = useState(true)
+  const [selection, setSelection] = useState<SelectionRect | null>(null)
+  const [recentColors, setRecentColors] = useState<string[]>(() => {
+    const initialColor = project.palette.find((entry) => entry.symbol === '1')?.color
+    return initialColor ? [initialColor] : []
+  })
   const [past, setPast] = useState<SpriteProject[]>([])
   const [future, setFuture] = useState<SpriteProject[]>([])
   const [coords, setCoords] = useState<{ x: number; y: number } | null>(null)
@@ -320,6 +412,10 @@ function App() {
   const drawingRef = useRef(false)
   const shapeStartRef = useRef<{ x: number; y: number } | null>(null)
   const shapeBaseRef = useRef<SpriteProject | null>(null)
+  const selectionGestureRef = useRef<SelectionGesture | null>(null)
+  const colorWheelDraggingRef = useRef(false)
+  const colorChangeBaseRef = useRef<SpriteProject | null>(null)
+  const colorChangeMadeRef = useRef(false)
   const strokeMovedRef = useRef(false)
 
   const activeFrame = project.frames[activeFrameIndex] ?? project.frames[0]
@@ -327,6 +423,11 @@ function App() {
     activeFrame.layers.find((layer) => layer.id === activeLayerId) ?? activeFrame.layers[0]
   const activeColor =
     project.palette.find((entry) => entry.symbol === activeSymbol)?.color ?? '#171717'
+  const editablePaletteEntry = activeSymbol === '.'
+    ? project.palette.find((entry) => entry.symbol !== '.' && entry.color)
+    : project.palette.find((entry) => entry.symbol === activeSymbol && entry.color)
+  const pickerColor = editablePaletteEntry?.color ?? activeColor
+  const pickerHsv = colorToHsv(pickerColor)
   const t = (text: string) => translateUi(text, uiLanguage)
   const customizedAiPrompt = SFT_AI_PROMPT.replace(
     '{{SPRITE_DESCRIPTION}}',
@@ -470,7 +571,24 @@ function App() {
       }
       context.stroke()
     }
-  }, [project, zoom, showGrid, activeFrameIndex, showOnionSkin])
+    if (selection) {
+      context.save()
+      context.strokeStyle = '#ffffff'
+      context.lineWidth = 1
+      context.setLineDash([4, 3])
+      context.strokeRect(
+        selection.x * zoom + 0.5,
+        selection.y * zoom + 0.5,
+        selection.width * zoom,
+        selection.height * zoom,
+      )
+      context.restore()
+    }
+  }, [project, zoom, showGrid, activeFrameIndex, showOnionSkin, selection])
+
+  useEffect(() => {
+    setSelection(null)
+  }, [project.width, project.height, activeFrameIndex, activeLayerId])
 
   useEffect(() => {
     if (!playing) {
@@ -517,6 +635,7 @@ function App() {
         setTextErrors([])
         setTextStatus('Texto válido; visual atualizado')
         pushHistory(project)
+        setSelection(null)
         setProject(cloneProject(result.project))
         setActiveFrameIndex(0)
         setActiveLayerId(result.project.frames[0].layers[0].id)
@@ -577,11 +696,16 @@ function App() {
           i: 'eyedropper',
           l: 'line',
           r: 'rect',
+          s: 'select',
         }
         const nextTool = shortcuts[key]
         if (nextTool) {
           setTool(nextTool)
+          setSelection(null)
           setNavigationMode(null)
+      } else if ((key === 'delete' || key === 'backspace') && selection) {
+          event.preventDefault()
+          deleteSelection()
         } else if (
           event.key === '+' ||
           event.key === '=' ||
@@ -637,6 +761,7 @@ function App() {
 
   function activateProject(nextProject: SpriteProject, id: string) {
     textFromVisualRef.current = true
+    setSelection(null)
     setProject(cloneProject(nextProject))
     setProjectId(id)
     setDocumentWidth(nextProject.width)
@@ -766,6 +891,100 @@ function App() {
     }))
   }
 
+  function rememberColor(color: string) {
+    const normalized = color.toUpperCase()
+    setRecentColors((colors) =>
+      [normalized, ...colors.filter((recentColor) => recentColor !== normalized)].slice(0, 8),
+    )
+  }
+
+  function selectPaletteEntry(symbol: string) {
+    setActiveSymbol(symbol)
+    const color = project.palette.find((entry) => entry.symbol === symbol)?.color
+    if (color) rememberColor(color)
+  }
+
+  function beginColorChange() {
+    colorChangeBaseRef.current = cloneProject(project)
+    colorChangeMadeRef.current = false
+  }
+
+  function finishColorChange() {
+    if (colorChangeBaseRef.current && colorChangeMadeRef.current) {
+      pushHistory(colorChangeBaseRef.current)
+    }
+    colorChangeBaseRef.current = null
+    colorChangeMadeRef.current = false
+  }
+
+  function updateActivePaletteColor(color: string, saveSnapshot = true) {
+    const normalizedColor = color.toUpperCase()
+    const targetEntry = activeSymbol === '.'
+      ? project.palette.find((entry) => entry.symbol !== '.' && entry.color)
+      : project.palette.find((entry) => entry.symbol === activeSymbol && entry.color)
+    if (!targetEntry) return
+
+    setActiveSymbol(targetEntry.symbol)
+    if (targetEntry.color?.toUpperCase() !== normalizedColor) {
+      if (saveSnapshot) pushHistory(project)
+      else colorChangeMadeRef.current = true
+      setProject((current) => ({
+        ...current,
+        palette: current.palette.map((entry) =>
+          entry.symbol === targetEntry.symbol ? { ...entry, color: normalizedColor } : entry,
+        ),
+      }))
+    }
+    rememberColor(normalizedColor)
+  }
+
+  function updateColorFromWheel(event: ReactPointerEvent<HTMLDivElement>, saveSnapshot = true) {
+    if (!editablePaletteEntry) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return
+    const centerX = rect.width / 2
+    const centerY = rect.height / 2
+    const offsetX = event.clientX - rect.left - centerX
+    const offsetY = event.clientY - rect.top - centerY
+    const radius = Math.min(rect.width, rect.height) / 2
+    const saturation = Math.min(1, Math.hypot(offsetX, offsetY) / radius)
+    const hue = (Math.atan2(offsetY, offsetX) * 180 / Math.PI + 90 + 360) % 360
+    updateActivePaletteColor(hsvToColor(hue, saturation, pickerHsv.value), saveSnapshot)
+  }
+
+  function handleColorWheelKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (!editablePaletteEntry) return
+    const hueDelta = event.key === 'ArrowRight' || event.key === 'ArrowUp'
+      ? 5
+      : event.key === 'ArrowLeft' || event.key === 'ArrowDown'
+        ? -5
+        : 0
+    if (hueDelta === 0) return
+    event.preventDefault()
+    updateActivePaletteColor(hsvToColor(
+      (pickerHsv.hue + hueDelta + 360) % 360,
+      pickerHsv.saturation,
+      pickerHsv.value,
+    ))
+  }
+
+  function handleColorWheelPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!editablePaletteEntry) return
+    colorWheelDraggingRef.current = true
+    beginColorChange()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    updateColorFromWheel(event, false)
+  }
+
+  function handleColorWheelPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    if (colorWheelDraggingRef.current) updateColorFromWheel(event, false)
+  }
+
+  function handleColorWheelPointerUp() {
+    colorWheelDraggingRef.current = false
+    finishColorChange()
+  }
+
   function getPosition(event: ReactPointerEvent<HTMLCanvasElement>) {
     const rect = event.currentTarget.getBoundingClientRect()
     return {
@@ -783,7 +1002,7 @@ function App() {
     const canvas = canvasRef.current
     if (!stageRef.current || !canvas) return
 
-    const nextZoom = Math.max(1, Math.min(32, zoom + direction))
+    const nextZoom = Math.max(1, Math.min(MAX_ZOOM, zoom + direction))
     if (nextZoom === zoom) return
 
     const canvasRect = canvas.getBoundingClientRect()
@@ -821,7 +1040,7 @@ function App() {
       (Number.parseFloat(stageStyle.paddingTop) || 0) -
       (Number.parseFloat(stageStyle.paddingBottom) || 0)
     const fitZoom = Math.floor(Math.min(availableWidth / project.width, availableHeight / project.height))
-    setZoom(Math.max(1, Math.min(32, fitZoom)))
+    setZoom(Math.max(1, Math.min(MAX_ZOOM, fitZoom)))
     updatePanOffset({ x: 0, y: 0 })
   }
 
@@ -875,6 +1094,35 @@ function App() {
       return
     }
 
+    if (tool === 'select') {
+      const isInsideSelection =
+        selection &&
+        position.x >= selection.x &&
+        position.x < selection.x + selection.width &&
+        position.y >= selection.y &&
+        position.y < selection.y + selection.height
+      if (isInsideSelection && selection) {
+        selectionGestureRef.current = {
+          mode: 'move',
+          start: position,
+          selection,
+          baseGrid: cloneGrid(activeLayer.pixels),
+          baseProject: cloneProject(project),
+          delta: { x: 0, y: 0 },
+        }
+      } else {
+        selectionGestureRef.current = {
+          mode: 'create',
+          start: position,
+          clearOnClick: Boolean(selection),
+          moved: false,
+        }
+        if (selection) setSelection(null)
+        else setSelection(selectionFromPoints(position, position))
+      }
+      return
+    }
+
     if (tool === 'eyedropper') {
       setActiveSymbol(activeLayer.pixels[position.y][position.x])
       drawingRef.current = false
@@ -903,6 +1151,43 @@ function App() {
     setCoords(position)
     if (!drawingRef.current) return
 
+    const selectionGesture = selectionGestureRef.current
+    if (selectionGesture?.mode === 'create') {
+      if (position.x !== selectionGesture.start.x || position.y !== selectionGesture.start.y) {
+        selectionGesture.moved = true
+      }
+      setSelection(selectionFromPoints(selectionGesture.start, position))
+      return
+    }
+    if (selectionGesture?.mode === 'move') {
+      const delta = {
+        x: Math.max(
+          -selectionGesture.selection.x,
+          Math.min(
+            project.width - selectionGesture.selection.x - selectionGesture.selection.width,
+            position.x - selectionGesture.start.x,
+          ),
+        ),
+        y: Math.max(
+          -selectionGesture.selection.y,
+          Math.min(
+            project.height - selectionGesture.selection.y - selectionGesture.selection.height,
+            position.y - selectionGesture.start.y,
+          ),
+        ),
+      }
+      selectionGesture.delta = delta
+      setSelection({
+        ...selectionGesture.selection,
+        x: selectionGesture.selection.x + delta.x,
+        y: selectionGesture.selection.y + delta.y,
+      })
+      if (delta.x !== 0 || delta.y !== 0) {
+        updateActiveGrid(moveSelectionPixels(selectionGesture.baseGrid, selectionGesture.selection, delta))
+      }
+      return
+    }
+
     if (tool === 'pencil' || tool === 'eraser') {
       strokeMovedRef.current = true
       const next = cloneGrid(activeLayer.pixels)
@@ -925,12 +1210,43 @@ function App() {
   }
 
   function handlePointerUp() {
+    const selectionGesture = selectionGestureRef.current
+    if (selectionGesture?.mode === 'create' && selectionGesture.clearOnClick && !selectionGesture.moved) {
+      setSelection(null)
+    }
+    if (selectionGesture?.mode === 'move' && (selectionGesture.delta.x !== 0 || selectionGesture.delta.y !== 0)) {
+      pushHistory(selectionGesture.baseProject)
+    }
+    selectionGestureRef.current = null
     if (drawingRef.current && (tool === 'line' || tool === 'rect' || tool === 'rectFill') && shapeBaseRef.current) {
       pushHistory(shapeBaseRef.current)
     }
     drawingRef.current = false
     shapeStartRef.current = null
     shapeBaseRef.current = null
+  }
+
+  function deleteSelection() {
+    if (!selection) return
+    if (activeLayer.locked) {
+      window.alert('Esta camada está bloqueada.')
+      return
+    }
+    const next = cloneGrid(activeLayer.pixels)
+    let changed = false
+    for (let y = selection.y; y < selection.y + selection.height; y += 1) {
+      for (let x = selection.x; x < selection.x + selection.width; x += 1) {
+        if (next[y][x] !== '.') {
+          next[y][x] = '.'
+          changed = true
+        }
+      }
+    }
+    if (changed) {
+      pushHistory(project)
+      updateActiveGrid(next)
+    }
+    setSelection(null)
   }
 
   function clearCanvas() {
@@ -951,6 +1267,7 @@ function App() {
       if (documentWidth === project.width && documentHeight === project.height) return
       if (!window.confirm(`Redimensionar de ${project.width} × ${project.height} para ${documentWidth} × ${documentHeight}?`)) return
       pushHistory(project)
+      setSelection(null)
       setProject((current) => ({
         ...current,
         width: documentWidth,
@@ -1161,6 +1478,7 @@ function App() {
   const tools: Array<{ id: Tool; icon: IconName; label: string }> = [
     { id: 'pencil', icon: 'pencil', label: t('Lápis') },
     { id: 'eraser', icon: 'eraser', label: t('Borracha') },
+    { id: 'select', icon: 'move', label: t('Seleção') },
     { id: 'fill', icon: 'fill', label: t('Preencher') },
     { id: 'eyedropper', icon: 'eyedropper', label: t('Conta-gotas') },
     { id: 'line', icon: 'line', label: t('Linha') },
@@ -1173,6 +1491,7 @@ function App() {
     const result = parseSft(source, textCode.trim() ? project.name : 'Exemplo')
     if (result.ok) {
       pushHistory(project)
+      setSelection(null)
       setProject(cloneProject(result.project))
       setDocumentWidth(result.project.width)
       setDocumentHeight(result.project.height)
@@ -1238,6 +1557,7 @@ function App() {
         return
       }
       pushHistory(project)
+      setSelection(null)
       setProject(cloneProject(result.project))
       setDocumentWidth(result.project.width)
       setDocumentHeight(result.project.height)
@@ -1323,6 +1643,81 @@ function App() {
               </button>
             ))}
           </div>
+          <div className="section color-picker">
+            <h3>{t('Roda de cores')}</h3>
+            <div
+              className="color-wheel"
+              role="slider"
+              tabIndex={editablePaletteEntry ? 0 : -1}
+              aria-label={t('Roda de cores')}
+              aria-valuemin={0}
+              aria-valuemax={359}
+              aria-valuenow={Math.round(pickerHsv.hue)}
+              aria-valuetext={pickerColor}
+              aria-disabled={!editablePaletteEntry}
+              onKeyDown={handleColorWheelKeyDown}
+              onPointerDown={handleColorWheelPointerDown}
+              onPointerMove={handleColorWheelPointerMove}
+              onPointerUp={handleColorWheelPointerUp}
+              onPointerCancel={handleColorWheelPointerUp}
+            >
+              <span
+                className="color-wheel-indicator"
+                style={{
+                  left: `${50 + Math.cos((pickerHsv.hue - 90) * Math.PI / 180) * pickerHsv.saturation * 46}%`,
+                  top: `${50 + Math.sin((pickerHsv.hue - 90) * Math.PI / 180) * pickerHsv.saturation * 46}%`,
+                }}
+              />
+            </div>
+            <div className="color-picker-value">
+              <input
+                type="color"
+                aria-label={t('Escolher cor')}
+                value={pickerColor.toLowerCase()}
+                disabled={!editablePaletteEntry}
+                onChange={(event) => updateActivePaletteColor(event.target.value)}
+              />
+              <output>{pickerColor}</output>
+            </div>
+            <label className="color-brightness">
+              {t('Brilho')}
+              <input
+                type="range"
+                aria-label={t('Brilho')}
+                min="0"
+                max="100"
+                value={Math.round(pickerHsv.value * 100)}
+                disabled={!editablePaletteEntry}
+                onPointerDown={beginColorChange}
+                onPointerUp={finishColorChange}
+                onPointerCancel={finishColorChange}
+                onChange={(event) => updateActivePaletteColor(
+                  hsvToColor(
+                    pickerHsv.hue,
+                    pickerHsv.saturation,
+                    Number(event.target.value) / 100,
+                  ),
+                  !colorChangeBaseRef.current,
+                )}
+              />
+            </label>
+            <div className="color-history">
+              <h4>{t('Cores recentes')}</h4>
+              <div className="color-history-swatches">
+                {recentColors.map((color) => (
+                  <button
+                    type="button"
+                    key={color}
+                    className="color-history-swatch"
+                    style={{ backgroundColor: color }}
+                    aria-label={`${t('Usar cor')} ${color}`}
+                    title={color}
+                    onClick={() => updateActivePaletteColor(color)}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
           <div className="section document-section">
             <h3>{t('Documento')}</h3>
             <label className="field">{t('Largura')} <input type="number" min="1" max={MAX_DIMENSION} value={documentWidth} onChange={(event) => setDocumentWidth(Number(event.target.value))} /></label>
@@ -1330,7 +1725,7 @@ function App() {
             <button className="full" onClick={resizeDocument}>{t('Redimensionar tela')}</button>
             <label className="field grade-field"><span className="icon-label"><Icon name="grid" size={16} />{t('Grade')}</span> <input type="checkbox" checked={showGrid} onChange={(event) => setShowGrid(event.target.checked)} /></label>
             <label className="field">{t('Zoom')} <b>{zoom}×</b></label>
-            <input type="range" min="1" max="32" value={zoom} onChange={(event) => setZoom(Number(event.target.value))} />
+            <input type="range" min="1" max={MAX_ZOOM} value={zoom} onChange={(event) => setZoom(Number(event.target.value))} />
           </div>
           <div className="section history-section">
             <h3>{t('Histórico')}</h3>
@@ -1343,7 +1738,7 @@ function App() {
               <button onClick={() => flip('vertical')}><Icon name="flip-v" size={15} />{t('Espelhar V')}</button>
               <button onClick={clearCanvas}><Icon name="trash" size={15} />{t('Limpar camada')}</button>
             </div>
-            <p className="hint">{t('Atalhos: B/E/G/I/L/R · H mão · Z zoom · Espaço arrastar · Ctrl+roda zoom · Ctrl+0 ajustar')}</p>
+            <p className="hint">{t('Atalhos: B/E/G/I/L/R · S seleção · Delete apaga · H mão · Z zoom · Espaço arrastar · Ctrl+roda zoom · Ctrl+0 ajustar')}</p>
           </div>
         </aside>
 
@@ -1358,11 +1753,13 @@ function App() {
 
           <div
             ref={stageRef}
-            className={`stage ${spacePressed || navigationMode === 'hand' ? 'pan-mode' : ''} ${navigationMode === 'zoom' ? 'zoom-mode' : ''} ${isPanning ? 'is-panning' : ''}`}
+            className={`stage ${spacePressed || navigationMode === 'hand' ? 'pan-mode' : ''} ${navigationMode === 'zoom' ? 'zoom-mode' : ''} ${tool === 'select' ? 'select-mode' : ''} ${isPanning ? 'is-panning' : ''}`}
             data-navigation-mode={spacePressed ? 'hand' : navigationMode ?? 'draw'}
             tabIndex={0}
             aria-label={t('Área de desenho')}
-            title={t('Arraste com Espaço ou botão do meio; Ctrl+roda amplia; H mão; Z zoom; Alt+clique reduz; Ctrl+0 ajusta')}
+            title={tool === 'select'
+              ? t('Arraste para selecionar; arraste dentro da seleção para mover; Delete apaga')
+              : t('Arraste com Espaço ou botão do meio; Ctrl+roda amplia; H mão; Z zoom; Alt+clique reduz; Ctrl+0 ajusta')}
             onPointerDown={handleStagePointerDown}
             onPointerMove={handleStagePointerMove}
             onPointerUp={handleStagePointerUp}
@@ -1403,7 +1800,7 @@ function App() {
                   type="button"
                   className={`swatch ${entry.symbol === activeSymbol ? 'selected' : ''}`}
                   key={entry.symbol}
-                  onClick={() => setActiveSymbol(entry.symbol)}
+                  onClick={() => selectPaletteEntry(entry.symbol)}
                   title={entry.color ?? t('Transparente')}
                 >
                   <span

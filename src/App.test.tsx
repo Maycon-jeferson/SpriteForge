@@ -15,6 +15,8 @@ const canvasContext = {
   moveTo: vi.fn(),
   lineTo: vi.fn(),
   stroke: vi.fn(),
+  strokeRect: vi.fn(),
+  setLineDash: vi.fn(),
   save: vi.fn(),
   restore: vi.fn(),
 }
@@ -54,6 +56,137 @@ describe('SpriteForge editor integration', () => {
     expect(canvas).not.toBeNull()
     expect(canvas?.width).toBe(16 * 12)
     expect(container.querySelectorAll('.line-number-gutter span')).toHaveLength(countTextLines(EXAMPLE_SFT))
+  })
+
+  it('sizes the canvas from SFT dimensions and supports zoom up to 64px', async () => {
+    const { container } = render(<App />)
+    const source = `#SPRITEFORGE 2
+#SIZE 3 2
+#PALETTE
+.=transparent
+X=#FFFFFF
+#FRAME 1
+#LAYER Layer visible=1 locked=0
+XXX
+...
+#ENDLAYER`
+    fireEvent.change(screen.getByRole('textbox', { name: 'Editor de código SFT' }), {
+      target: { value: source },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Interpretar' }))
+
+    const canvas = container.querySelector<HTMLCanvasElement>('.pixel-canvas')
+    const zoomSlider = container.querySelector<HTMLInputElement>('.document-section input[type="range"]')
+    await waitFor(() => {
+      expect(canvas?.width).toBe(3 * 12)
+      expect(canvas?.height).toBe(2 * 12)
+    })
+    expect(zoomSlider?.max).toBe('64')
+
+    fireEvent.change(zoomSlider!, { target: { value: '64' } })
+    await waitFor(() => {
+      expect(canvas?.width).toBe(3 * 64)
+      expect(canvas?.height).toBe(2 * 64)
+    })
+    expect(canvas?.style.width).toBe('192px')
+    expect(canvas?.style.height).toBe('128px')
+  })
+
+  it('moves and deletes pixels with the selection tool', async () => {
+    const { container } = render(<App />)
+    const source = `#SPRITEFORGE 2
+#SIZE 3 2
+#PALETTE
+.=transparent
+X=#FFFFFF
+Y=#000000
+#FRAME 1
+#LAYER Layer visible=1 locked=0
+XY.
+...
+#ENDLAYER`
+    fireEvent.change(screen.getByRole('textbox', { name: 'Editor de código SFT' }), {
+      target: { value: source },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Interpretar' }))
+    await waitFor(() => expect(screen.getByText('Formato válido')).toBeTruthy())
+
+    const canvas = container.querySelector<HTMLCanvasElement>('.pixel-canvas')!
+    await waitFor(() => expect(canvas.width).toBe(36))
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 36,
+      bottom: 24,
+      width: 36,
+      height: 24,
+      toJSON: () => ({}),
+    })
+    canvas.setPointerCapture = vi.fn()
+    const pointer = (type: string, clientX: number, clientY: number) =>
+      new MouseEvent(type, { bubbles: true, button: 0, clientX, clientY })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Seleção' }))
+    fireEvent(canvas, pointer('pointerdown', 2, 2))
+    fireEvent(canvas, pointer('pointerup', 2, 2))
+    const strokesAfterSelection = canvasContext.strokeRect.mock.calls.length
+    fireEvent(canvas, pointer('pointerdown', 30, 18))
+    fireEvent(canvas, pointer('pointerup', 30, 18))
+    expect(canvasContext.strokeRect.mock.calls.length).toBe(strokesAfterSelection)
+
+    fireEvent(canvas, pointer('pointerdown', 2, 2))
+    fireEvent(canvas, pointer('pointerup', 2, 2))
+    fireEvent(canvas, pointer('pointerdown', 2, 2))
+    fireEvent(canvas, pointer('pointermove', 14, 2))
+    fireEvent(canvas, pointer('pointerup', 14, 2))
+    expect(canvasContext.strokeRect).toHaveBeenCalled()
+    expect((screen.getByRole('button', { name: 'Desfazer' }) as HTMLButtonElement).disabled).toBe(false)
+
+    const editor = screen.getByRole('textbox', { name: 'Editor de código SFT' })
+    await waitFor(() => expect((editor as HTMLTextAreaElement).value).toContain('.X.'))
+
+    fireEvent.keyDown(window, { key: 'Delete' })
+    await waitFor(() => expect((editor as HTMLTextAreaElement).value).toContain('...\n...'))
+  })
+
+  it('updates the active palette color from the wheel and keeps recent colors unique', () => {
+    const { container } = render(<App />)
+    const colorInput = screen.getByLabelText('Escolher cor') as HTMLInputElement
+    const brightness = screen.getByRole('slider', { name: 'Brilho' })
+    const wheel = screen.getByRole('slider', { name: 'Roda de cores' }) as HTMLDivElement
+
+    fireEvent.change(brightness, { target: { value: '100' } })
+    expect(colorInput.value).toBe('#ffffff')
+
+    vi.spyOn(wheel, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 140,
+      bottom: 140,
+      width: 140,
+      height: 140,
+      toJSON: () => ({}),
+    })
+    wheel.setPointerCapture = vi.fn()
+    fireEvent(wheel, new MouseEvent('pointerdown', {
+      bubbles: true,
+      button: 0,
+      clientX: 140,
+      clientY: 70,
+    }))
+    fireEvent(wheel, new MouseEvent('pointerup', { bubbles: true, button: 0 }))
+
+    expect(colorInput.value).toBe('#80ff00')
+    expect(container.querySelector('.palette .swatch.selected')?.getAttribute('title')).toBe('#80FF00')
+
+    fireEvent.click(screen.getByTitle('#FACC15'))
+    fireEvent.click(screen.getByRole('button', { name: 'Usar cor #80FF00' }))
+    expect(container.querySelector('.palette .swatch.selected')?.getAttribute('title')).toBe('#80FF00')
+    expect(container.querySelectorAll('.color-history-swatch[title="#80FF00"]')).toHaveLength(1)
   })
 
   it('keeps the last valid visual when the text becomes invalid', async () => {
