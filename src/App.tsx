@@ -36,6 +36,19 @@ import {
 
 type Tool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'rectFill'
 
+const SFT_AI_PROMPT = `Você é um assistente especializado em pixel art e no formato textual SFT do SpriteForge.
+Crie um sprite conforme esta descrição: [descreva aqui o personagem/objeto, estilo e cores].
+Requisitos: tamanho [largura] × [altura] pixels, [quantidade] frame(s), [FPS] FPS, camadas com nomes claros.
+
+Regras obrigatórias do SFT:
+- Comece com #SPRITEFORGE 2 e informe as dimensões com #SIZE largura altura.
+- Declare a paleta após #PALETTE, usando símbolo=#RRGGBB; use .=transparent para transparência.
+- Cada frame começa com #FRAME número. Cada camada começa com #LAYER nome visible=1 locked=0 e termina com #ENDLAYER.
+- Cada mapa de camada deve ter exatamente [altura] linhas e cada linha exatamente [largura] símbolos.
+- Use somente símbolos declarados na paleta nos mapas; use ponto (.) para pixels transparentes.
+- Inclua #FPS número (entre 1 e 30). A ordem dos frames define a animação.
+- Retorne somente o SFT completo em texto puro, sem Markdown, cercas de código nem explicações.`
+
 function cloneProject(project: SpriteProject): SpriteProject {
   return JSON.parse(JSON.stringify(project)) as SpriteProject
 }
@@ -61,6 +74,8 @@ function App() {
   const [projectId, setProjectId] = useState<string | null>(null)
   const [storedProjects, setStoredProjects] = useState<StoredProject[]>([])
   const [showProjectManager, setShowProjectManager] = useState(false)
+  const [showHelpModal, setShowHelpModal] = useState(false)
+  const [promptCopyStatus, setPromptCopyStatus] = useState('')
   const [storageReady, setStorageReady] = useState(false)
   const [saveStatus, setSaveStatus] = useState('Carregando armazenamento local…')
   const playTimerRef = useRef<number | null>(null)
@@ -752,6 +767,15 @@ function App() {
     void navigator.clipboard?.writeText(textCode)
   }
 
+  async function copyAiPrompt() {
+    try {
+      await navigator.clipboard.writeText(SFT_AI_PROMPT)
+      setPromptCopyStatus('Prompt copiado. Cole-o na IA e substitua os campos entre colchetes.')
+    } catch {
+      setPromptCopyStatus('Não foi possível copiar automaticamente. Selecione o texto do prompt e copie manualmente.')
+    }
+  }
+
   const editorSource = textCode || EXAMPLE_SFT
   const editorLineCount = countTextLines(editorSource)
 
@@ -808,6 +832,9 @@ function App() {
           <span className="status">{saveStatus}</span>
         </div>
         <div className="spacer" />
+        <button type="button" className="help-button" onClick={() => setShowHelpModal(true)}>
+          ? Como usar
+        </button>
         <button onClick={() => setShowProjectManager(true)}>Projetos</button>
         <button onClick={() => void saveCurrentProject().catch((error: unknown) => {
           window.alert(error instanceof Error ? error.message : 'Não foi possível salvar o projeto.')
@@ -1139,6 +1166,36 @@ function App() {
                 ))}
               </div>
             )}
+          </section>
+        </div>
+      )}
+      {showHelpModal && (
+        <div className="modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setShowHelpModal(false)
+        }}>
+          <section className="project-dialog help-dialog" role="dialog" aria-modal="true" aria-labelledby="help-title">
+            <div className="row project-dialog-heading">
+              <div>
+                <h2 id="help-title">Como usar o SpriteForge e o SFT</h2>
+                <p className="muted">Crie um sprite com uma IA e traga o resultado para o editor.</p>
+              </div>
+              <button type="button" onClick={() => setShowHelpModal(false)} aria-label="Fechar ajuda">×</button>
+            </div>
+            <ol className="help-steps">
+              <li><strong>Copie o prompt</strong> abaixo e cole-o em uma IA que gere texto. Preencha a descrição, dimensões, quantidade de frames e FPS.</li>
+              <li><strong>Peça o SFT completo</strong> em texto puro. Se a IA incluir explicações ou blocos Markdown, peça para retornar somente o conteúdo SFT.</li>
+              <li><strong>Traga o resultado</strong> para o editor: cole no campo “Linguagem textual SFT” e clique em <strong>Interpretar</strong>, ou salve como arquivo .SFT e use <strong>Importar .SFT</strong>.</li>
+              <li><strong>Confira as mensagens de validação.</strong> Cada linha do mapa precisa ter a largura definida, e cada camada deve ter a quantidade de linhas definida em #SIZE.</li>
+            </ol>
+            <h3 className="help-section-title">Prompt para usar em uma IA</h3>
+            <pre className="ai-prompt">{SFT_AI_PROMPT}</pre>
+            <div className="row help-actions">
+              <button type="button" className="active" onClick={() => void copyAiPrompt()}>Copiar prompt</button>
+              <span className="muted" role="status">{promptCopyStatus}</span>
+            </div>
+            <div className="help-reference">
+              <strong>Referência rápida:</strong> “.” representa transparência; a paleta associa símbolos a cores; frames e camadas são declarados com #FRAME e #LAYER.
+            </div>
           </section>
         </div>
       )}

@@ -81,4 +81,19 @@ describe('SpriteForge editor integration', () => {
     expect(dialog).toBeTruthy()
     expect(within(dialog).getByText('Projeto sem título')).toBeTruthy()
   })
+
+  it('opens the SFT help modal with a usable AI prompt', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: '? Como usar' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Como usar o SpriteForge e o SFT' })
+    expect(within(dialog).getByText(/cole-o em uma IA que gere texto/i)).toBeTruthy()
+    expect(within(dialog).getByText(/#SPRITEFORGE 2/)).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Copiar prompt' })).toBeTruthy()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Fechar ajuda' }))
+    expect(screen.queryByRole('dialog', { name: 'Como usar o SpriteForge e o SFT' })).toBeNull()
+  })
 })
