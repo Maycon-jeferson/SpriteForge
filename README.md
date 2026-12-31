@@ -49,6 +49,7 @@ versão, dimensões, paleta, frames, camadas e mapas de pixels, com erros indica
 Texto válido atualiza o visual após debounce; texto inválido preserva o último projeto válido.
 O painel também mostra a contagem de linhas e marcadores numerados sincronizados com a rolagem,
 para o texto atual ou o exemplo placeholder.
+O editor tem altura fixa e rolagem interna para não alterar o layout da página.
 
 ## Etapa 6 — Importação e exportação
 
