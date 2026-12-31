@@ -69,6 +69,7 @@ function App() {
   const storageInitializedRef = useRef(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const sftFileInputRef = useRef<HTMLInputElement>(null)
+  const lineGutterRef = useRef<HTMLDivElement>(null)
   const drawingRef = useRef(false)
   const shapeStartRef = useRef<{ x: number; y: number } | null>(null)
   const shapeBaseRef = useRef<SpriteProject | null>(null)
@@ -751,6 +752,9 @@ function App() {
     void navigator.clipboard?.writeText(textCode)
   }
 
+  const editorSource = textCode || EXAMPLE_SFT
+  const editorLineCount = countTextLines(editorSource)
+
   function exportSft() {
     const source = serializeSft(project)
     const blob = new Blob([source], { type: 'text/plain;charset=utf-8' })
@@ -1034,17 +1038,30 @@ function App() {
                 {countTextLines(textCode || EXAMPLE_SFT)} linhas
               </span>
             </div>
-            <textarea
-              className={textErrors.length ? 'text-code error' : 'text-code'}
-              value={textCode}
-              placeholder={EXAMPLE_SFT}
-              spellCheck={false}
-              onChange={(event) => {
-                textFromVisualRef.current = false
-                setTextCode(event.target.value)
-              }}
-              aria-label="Editor de código SFT"
-            />
+            <div className="code-editor">
+              <div className="line-number-gutter" ref={lineGutterRef} aria-hidden="true">
+                {Array.from({ length: editorLineCount }, (_, index) => (
+                  <span key={index}>{index + 1}</span>
+                ))}
+              </div>
+              <textarea
+                className={textErrors.length ? 'text-code error' : 'text-code'}
+                value={textCode}
+                placeholder={EXAMPLE_SFT}
+                spellCheck={false}
+                wrap="off"
+                onScroll={(event) => {
+                  if (lineGutterRef.current) {
+                    lineGutterRef.current.scrollTop = event.currentTarget.scrollTop
+                  }
+                }}
+                onChange={(event) => {
+                  textFromVisualRef.current = false
+                  setTextCode(event.target.value)
+                }}
+                aria-label="Editor de código SFT"
+              />
+            </div>
             <div className="row text-actions">
               <button type="button" className="active" onClick={interpretTextNow}>Interpretar</button>
               <button type="button" onClick={() => setTextCode(serializeSft(project))}>Gerar atual</button>
