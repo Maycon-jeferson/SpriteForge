@@ -3,8 +3,8 @@
 ## Decisões arquiteturais
 
 - Aplicação React + TypeScript + Vite, executada integralmente no navegador.
-- Estado do projeto separado da interface em um modelo tipado versionado.
-- Canvas/API de renderização isolada em módulos futuros; nesta etapa a fundação cria o modelo e o shell.
+- Estado do projeto definido por um modelo tipado versionado.
+- Renderização Canvas, ferramentas e exportação ficam separadas do parser SFT e do armazenamento.
 - SFT será mantido como formato textual independente da implementação visual.
 - IndexedDB será reservado à persistência completa; nenhum dado gráfico dependerá exclusivamente de localStorage.
 - Arquivo `spriteforge.html` é preservado como protótipo legado até a migração ser validada.
@@ -19,6 +19,7 @@ O campo `schemaVersion` permite migrações explícitas. Limites iniciais seguro
 - Máximo de frames: 500.
 - Máximo de camadas: 64.
 - Máximo de pixels por projeto: 262.144 por frame/camada.
+- Limite de validação persistida: 16.777.216 pixels somados por projeto.
 
 ## Especificação inicial SFT
 
@@ -77,6 +78,9 @@ Regras:
 
 ### Etapa 8 — Qualidade
 - Testes unitários, integração, interface, exportação e reauditoria AppSec.
+
+### Etapa 9 — Finalização
+- Guia SFT, exemplo importável, instruções de produção e build verificável localmente.
 
 ## Riscos e controles
 

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   countTextLines,
@@ -17,6 +18,15 @@ describe('SpriteForge Text Format', () => {
       expect(result.project.height).toBe(16)
       expect(result.project.frames).toHaveLength(3)
     }
+  })
+
+  it('keeps the distributable sprite example valid and in sync with the placeholder', () => {
+    const exampleFile = readFileSync(
+      new URL('../../../examples/animated-character.sft', import.meta.url),
+      'utf8',
+    ).replace(/\r\n/g, '\n').trimEnd()
+    expect(exampleFile).toBe(EXAMPLE_SFT)
+    expect(parseSft(exampleFile).ok).toBe(true)
   })
 
   it('uses the example when interpreting an empty editor', () => {

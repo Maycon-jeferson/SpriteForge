@@ -1,6 +1,8 @@
 # SpriteForge
 
-SpriteForge é um editor local de pixel art com foco futuro em edição visual e textual. A base atual foi iniciada em React + TypeScript + Vite.
+Editor local-first de pixel art com Canvas, camadas, animação, edição textual SFT e exportação.
+Construído em React, TypeScript e Vite; os projetos permanecem no navegador e não exigem conta
+ou backend.
 
 ## Executar
 
@@ -14,14 +16,22 @@ npm run dev
 ```bash
 npm test
 npm run build
+npm run preview
 ```
+
+`npm run build` gera a versão de produção em `dist/`; `npm run preview` serve esse build localmente.
 
 ## Estrutura
 
 - `src/core/sprite`: modelo versionado do projeto.
+- `src/core/sft`: parser, validação e serialização do SFT.
+- `src/core/storage`: IndexedDB e validação de dados persistidos.
+- `src/core/export`: geração de PNG e spritesheets.
 - `src/App.tsx`: shell visual da aplicação.
 - `src/styles.css`: tema e layout responsivo.
-- `docs/architecture.md`: decisões arquiteturais e plano das etapas.
+- `docs/architecture.md`: arquitetura e critérios das etapas.
+- `docs/sft-format.md`: especificação e guia do SFT.
+- `examples/animated-character.sft`: sprite animado de exemplo.
 - `spriteforge.html`: protótipo legado preservado durante a migração.
 
 ## Etapa 2 — Editor visual
@@ -68,3 +78,8 @@ projetos. No início, o SpriteForge restaura o último snapshot salvo automatica
 Testes unitários e de integração cobrem o editor, SFT, camadas, frames, armazenamento e
 exportação. A entrada SFT tem limite de tamanho, número limitado de erros reportados, validação
 de símbolos/versões e não executa conteúdo importado. PNGs e spritesheets têm limite de área.
+
+## Etapa 9 — Finalização
+
+O guia SFT e o sprite de exemplo acompanham o projeto. Execute `npm test` e `npm run build`
+antes de distribuir; o build pode ser conferido localmente com `npm run preview`.
