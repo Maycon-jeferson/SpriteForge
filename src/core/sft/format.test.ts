@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+import { parseSft, serializeSft } from './format'
+import { createInitialProject } from '../sprite/model'
+
+describe('SpriteForge Text Format', () => {
+  it('serializes and parses a project', () => {
+    const project = createInitialProject('Teste')
+    project.fps = 12
+    project.frames[0].layers[0].pixels[0][0] = '1'
+    const source = serializeSft(project)
+    const result = parseSft(source, 'Importado')
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.project.width).toBe(32)
+      expect(result.project.fps).toBe(12)
+      expect(result.project.frames[0].layers[0].pixels[0][0]).toBe('1')
+    }
+  })
+
+  it('reports unsupported versions with a line number', () => {
+    const result = parseSft('#SPRITEFORGE 99\n#SIZE 32 32\n#PALETTE\n.=transparent\n')
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.errors[0].line).toBe(1)
+  })
+
+  it('rejects an undefined pixel symbol', () => {
+    const source = [
+      '#SPRITEFORGE 2',
+      '#SIZE 2 1',
+      '#PALETTE',
+      '.=transparent',
+      '#FRAME 1',
+      '#LAYER Base visible=1 locked=0',
+      'Z.',
+      '#ENDLAYER',
+    ].join('\n')
+    const result = parseSft(source)
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.errors.some((error) => error.message.includes('Z'))).toBe(true)
+  })
+
+  it('rejects duplicate palette symbols', () => {
+    const source = [
+      '#SPRITEFORGE 2',
+      '#SIZE 1 1',
+      '#PALETTE',
+      '1=#111111',
+      '1=#222222',
+      '#FRAME 1',
+      '#LAYER Base visible=1 locked=0',
+      '.',
+      '#ENDLAYER',
+    ].join('\n')
+    const result = parseSft(source)
+    expect(result.ok).toBe(false)
+  })
+
+  it('rejects map dimensions that do not match #SIZE', () => {
+    const source = [
+      '#SPRITEFORGE 2',
+      '#SIZE 3 2',
+      '#PALETTE',
+      '.=transparent',
+      '#FRAME 1',
+      '#LAYER Base visible=1 locked=0',
+      '..',
+      '..',
+      '#ENDLAYER',
+    ].join('\n')
+    const result = parseSft(source)
+    expect(result.ok).toBe(false)
+  })
+})

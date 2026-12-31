@@ -14,6 +14,7 @@ import { drawLine, drawRectangle, floodFill, flipGrid } from './core/sprite/draw
 import { addLayer, createLayer, duplicateLayer, moveLayer, removeLayer } from './core/layers/operations'
 import { addFrame, createFrame, duplicateFrame, moveFrame, removeFrame } from './core/animation/operations'
 import { MAX_FRAMES } from './core/sprite/model'
+import { parseSft, serializeSft, type SftParseError } from './core/sft/format'
 
 type Tool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'rectFill'
 
@@ -36,7 +37,11 @@ function App() {
   const [activeFrameIndex, setActiveFrameIndex] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [showOnionSkin, setShowOnionSkin] = useState(true)
+  const [textCode, setTextCode] = useState(() => serializeSft(project))
+  const [textErrors, setTextErrors] = useState<SftParseError[]>([])
+  const [textStatus, setTextStatus] = useState('Formato válido')
   const playTimerRef = useRef<number | null>(null)
+  const textFromVisualRef = useRef(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const drawingRef = useRef(false)
   const shapeStartRef = useRef<{ x: number; y: number } | null>(null)
@@ -124,6 +129,38 @@ function App() {
       playTimerRef.current = null
     }
   }, [playing, project.fps, project.frames.length])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      textFromVisualRef.current = true
+      setTextCode(serializeSft(project))
+    }, 180)
+    return () => window.clearTimeout(timer)
+  }, [project])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (textFromVisualRef.current) {
+        textFromVisualRef.current = false
+        setTextErrors([])
+        setTextStatus('Formato válido')
+        return
+      }
+      const result = parseSft(textCode, project.name)
+      if (result.ok) {
+        setTextErrors([])
+        setTextStatus('Texto válido; visual atualizado')
+        pushHistory(project)
+        setProject(cloneProject(result.project))
+        setActiveFrameIndex(0)
+        setActiveLayerId(result.project.frames[0].layers[0].id)
+      } else {
+        setTextErrors(result.errors)
+        setTextStatus(`${result.errors.length} erro${result.errors.length === 1 ? '' : 's'}; mantendo o último desenho válido`)
+      }
+    }, 450)
+    return () => window.clearTimeout(timer)
+  }, [textCode])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -495,6 +532,27 @@ function App() {
     { id: 'rectFill', icon: '▣', label: 'Retângulo cheio' },
   ]
 
+  function interpretTextNow() {
+    const result = parseSft(textCode, project.name)
+    if (result.ok) {
+      pushHistory(project)
+      setProject(cloneProject(result.project))
+      setDocumentWidth(result.project.width)
+      setDocumentHeight(result.project.height)
+      setActiveFrameIndex(0)
+      setActiveLayerId(result.project.frames[0].layers[0].id)
+      setTextErrors([])
+      setTextStatus('Texto válido; visual atualizado')
+    } else {
+      setTextErrors(result.errors)
+      setTextStatus(`${result.errors.length} erro${result.errors.length === 1 ? '' : 's'}; mantendo o último desenho válido`)
+    }
+  }
+
+  function copyText() {
+    void navigator.clipboard?.writeText(textCode)
+  }
+
   return (
     <div className="spriteforge-app">
       <header className="topbar">
@@ -718,6 +776,32 @@ function App() {
               <button type="button" onClick={() => reorderActiveLayer('up')}>Subir</button>
               <button type="button" onClick={() => reorderActiveLayer('down')}>Descer</button>
             </div>
+          </div>
+          <div className="panel text-panel">
+            <h3>Linguagem textual SFT</h3>
+            <textarea
+              className={textErrors.length ? 'text-code error' : 'text-code'}
+              value={textCode}
+              spellCheck={false}
+              onChange={(event) => {
+                textFromVisualRef.current = false
+                setTextCode(event.target.value)
+              }}
+              aria-label="Editor de código SFT"
+            />
+            <div className="row text-actions">
+              <button type="button" className="active" onClick={interpretTextNow}>Interpretar</button>
+              <button type="button" onClick={() => setTextCode(serializeSft(project))}>Gerar atual</button>
+              <button type="button" onClick={copyText}>Copiar</button>
+            </div>
+            <div className={textErrors.length ? 'text-status error' : 'text-status'}>
+              {textStatus}
+            </div>
+            {textErrors.map((error, index) => (
+              <div className="text-error" key={`${error.line}-${index}`}>
+                Linha {error.line}: {error.message}
+              </div>
+            ))}
           </div>
         </aside>
       </main>

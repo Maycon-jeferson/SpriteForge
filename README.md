@@ -41,3 +41,9 @@ alvo é sempre a camada ativa.
 A aplicação permite adicionar, duplicar, excluir, selecionar e reordenar frames. Cada frame
 mantém suas próprias camadas. A reprodução respeita o FPS configurado e a ordem da timeline.
 O frame anterior pode ser exibido como fantasma opcional sobre o Canvas, sem ser incluído no desenho ou exportação.
+
+## Etapa 5 — Linguagem textual SFT
+
+O projeto pode ser editado no formato SFT em um painel textual dedicado. O parser valida
+versão, dimensões, paleta, frames, camadas e mapas de pixels, com erros indicando a linha.
+Texto válido atualiza o visual após debounce; texto inválido preserva o último projeto válido.
