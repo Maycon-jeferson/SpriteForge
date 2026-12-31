@@ -91,6 +91,10 @@ B=#563B32
 
 #FPS 6`
 
+export function sftSourceForInterpretation(source: string): string {
+  return source.trim() ? source : EXAMPLE_SFT
+}
+
 function hexColor(value: string): boolean {
   return /^#[0-9A-F]{6}$/i.test(value)
 }

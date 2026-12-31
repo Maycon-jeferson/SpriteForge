@@ -14,7 +14,13 @@ import { drawLine, drawRectangle, floodFill, flipGrid } from './core/sprite/draw
 import { addLayer, createLayer, duplicateLayer, moveLayer, removeLayer } from './core/layers/operations'
 import { addFrame, createFrame, duplicateFrame, moveFrame, removeFrame } from './core/animation/operations'
 import { MAX_FRAMES } from './core/sprite/model'
-import { EXAMPLE_SFT, parseSft, serializeSft, type SftParseError } from './core/sft/format'
+import {
+  EXAMPLE_SFT,
+  parseSft,
+  serializeSft,
+  sftSourceForInterpretation,
+  type SftParseError,
+} from './core/sft/format'
 import { createFrameCanvas, createSpritesheet, downloadCanvas } from './core/export/png'
 
 type Tool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'rectFill'
@@ -544,7 +550,8 @@ function App() {
   ]
 
   function interpretTextNow() {
-    const result = parseSft(textCode, project.name)
+    const source = sftSourceForInterpretation(textCode)
+    const result = parseSft(source, textCode.trim() ? project.name : 'Exemplo')
     if (result.ok) {
       pushHistory(project)
       setProject(cloneProject(result.project))
@@ -552,28 +559,16 @@ function App() {
       setDocumentHeight(result.project.height)
       setActiveFrameIndex(0)
       setActiveLayerId(result.project.frames[0].layers[0].id)
+      setTextCode(source)
       setTextErrors([])
-      setTextStatus('Texto válido; visual atualizado')
+      setTextStatus(textCode.trim() ? 'Texto válido; visual atualizado' : 'Exemplo carregado e interpretado')
     } else {
       setTextErrors(result.errors)
       setTextStatus(`${result.errors.length} erro${result.errors.length === 1 ? '' : 's'}; mantendo o último desenho válido`)
     }
   }
 
-  function importExampleAndChooseFile() {
-    textFromVisualRef.current = false
-    setTextCode(EXAMPLE_SFT)
-    setTextErrors([])
-    const result = parseSft(EXAMPLE_SFT, 'Exemplo')
-    if (result.ok) {
-      pushHistory(project)
-      setProject(cloneProject(result.project))
-      setDocumentWidth(result.project.width)
-      setDocumentHeight(result.project.height)
-      setActiveFrameIndex(0)
-      setActiveLayerId(result.project.frames[0].layers[0].id)
-      setTextStatus('Exemplo carregado; selecione um arquivo para substituí-lo')
-    }
+  function openSftFilePicker() {
     sftFileInputRef.current?.click()
   }
 
@@ -868,9 +863,7 @@ function App() {
             </div>
             <div className="row export-actions">
               <button type="button" onClick={exportSft}>Exportar .SFT</button>
-              <button type="button" onClick={importExampleAndChooseFile}>
-                Importar .SFT
-              </button>
+              <button type="button" onClick={openSftFilePicker}>Importar .SFT</button>
               <input
                 ref={sftFileInputRef}
                 className="hidden-file-input"

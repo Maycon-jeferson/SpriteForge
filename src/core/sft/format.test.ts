@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EXAMPLE_SFT, parseSft, serializeSft } from './format'
+import { EXAMPLE_SFT, parseSft, serializeSft, sftSourceForInterpretation } from './format'
 import { createInitialProject } from '../sprite/model'
 
 describe('SpriteForge Text Format', () => {
@@ -11,6 +11,11 @@ describe('SpriteForge Text Format', () => {
       expect(result.project.height).toBe(16)
       expect(result.project.frames).toHaveLength(3)
     }
+  })
+
+  it('uses the example when interpreting an empty editor', () => {
+    expect(sftSourceForInterpretation('  \n')).toBe(EXAMPLE_SFT)
+    expect(sftSourceForInterpretation('custom sft')).toBe('custom sft')
   })
   it('serializes and parses a project', () => {
     const project = createInitialProject('Teste')
