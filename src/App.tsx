@@ -45,6 +45,7 @@ function App() {
   const textFromVisualRef = useRef(false)
   const textInitializedRef = useRef(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const sftFileInputRef = useRef<HTMLInputElement>(null)
   const drawingRef = useRef(false)
   const shapeStartRef = useRef<{ x: number; y: number } | null>(null)
   const shapeBaseRef = useRef<SpriteProject | null>(null)
@@ -559,11 +560,21 @@ function App() {
     }
   }
 
-  function loadExample() {
+  function importExampleAndChooseFile() {
     textFromVisualRef.current = false
     setTextCode(EXAMPLE_SFT)
     setTextErrors([])
-    setTextStatus('Exemplo carregado; clique em Interpretar')
+    const result = parseSft(EXAMPLE_SFT, 'Exemplo')
+    if (result.ok) {
+      pushHistory(project)
+      setProject(cloneProject(result.project))
+      setDocumentWidth(result.project.width)
+      setDocumentHeight(result.project.height)
+      setActiveFrameIndex(0)
+      setActiveLayerId(result.project.frames[0].layers[0].id)
+      setTextStatus('Exemplo carregado; selecione um arquivo para substituí-lo')
+    }
+    sftFileInputRef.current?.click()
   }
 
   function copyText() {
@@ -851,25 +862,26 @@ function App() {
               aria-label="Editor de código SFT"
             />
             <div className="row text-actions">
-              <button type="button" onClick={loadExample}>Carregar exemplo</button>
               <button type="button" className="active" onClick={interpretTextNow}>Interpretar</button>
               <button type="button" onClick={() => setTextCode(serializeSft(project))}>Gerar atual</button>
               <button type="button" onClick={copyText}>Copiar</button>
             </div>
             <div className="row export-actions">
               <button type="button" onClick={exportSft}>Exportar .SFT</button>
-              <label className="import-sft">
+              <button type="button" onClick={importExampleAndChooseFile}>
                 Importar .SFT
-                <input
-                  type="file"
-                  accept=".sft,text/plain"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0]
-                    if (file) void importSftFile(file)
-                    event.target.value = ''
-                  }}
-                />
-              </label>
+              </button>
+              <input
+                ref={sftFileInputRef}
+                className="hidden-file-input"
+                type="file"
+                accept=".sft,text/plain"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (file) void importSftFile(file)
+                  event.target.value = ''
+                }}
+              />
               <button type="button" onClick={exportAllFrames}>Todos os PNG</button>
               <button type="button" onClick={() => exportSpritesheet('horizontal')}>Spritesheet H</button>
               <button type="button" onClick={() => exportSpritesheet('vertical')}>Spritesheet V</button>
