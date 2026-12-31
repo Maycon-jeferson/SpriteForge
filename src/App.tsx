@@ -1,0 +1,419 @@
+import { useEffect, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
+import {
+  assertDimensions,
+  cloneGrid,
+  createInitialProject,
+  MAX_DIMENSION,
+  type PixelGrid,
+  type SpriteProject,
+} from './core/sprite/model'
+import { drawLine, drawRectangle, floodFill, flipGrid } from './core/sprite/drawing'
+
+type Tool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'rectFill'
+
+function cloneProject(project: SpriteProject): SpriteProject {
+  return JSON.parse(JSON.stringify(project)) as SpriteProject
+}
+
+function App() {
+  const [project, setProject] = useState<SpriteProject>(() => createInitialProject())
+  const [activeSymbol, setActiveSymbol] = useState('1')
+  const [tool, setTool] = useState<Tool>('pencil')
+  const [zoom, setZoom] = useState(12)
+  const [showGrid, setShowGrid] = useState(true)
+  const [past, setPast] = useState<SpriteProject[]>([])
+  const [future, setFuture] = useState<SpriteProject[]>([])
+  const [coords, setCoords] = useState<{ x: number; y: number } | null>(null)
+  const [documentWidth, setDocumentWidth] = useState(project.width)
+  const [documentHeight, setDocumentHeight] = useState(project.height)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const drawingRef = useRef(false)
+  const shapeStartRef = useRef<{ x: number; y: number } | null>(null)
+  const shapeBaseRef = useRef<SpriteProject | null>(null)
+  const strokeMovedRef = useRef(false)
+
+  const activeLayer = project.frames[0].layers[0]
+  const activeColor =
+    project.palette.find((entry) => entry.symbol === activeSymbol)?.color ?? '#171717'
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    canvas.width = project.width * zoom
+    canvas.height = project.height * zoom
+    const context = canvas.getContext('2d')
+    if (!context) return
+
+    context.imageSmoothingEnabled = false
+    context.clearRect(0, 0, canvas.width, canvas.height)
+
+    for (const layer of project.frames[0].layers) {
+      if (!layer.visible) continue
+      for (let y = 0; y < project.height; y += 1) {
+        for (let x = 0; x < project.width; x += 1) {
+          const symbol = layer.pixels[y]?.[x] ?? '.'
+          const color = project.palette.find((entry) => entry.symbol === symbol)?.color
+          if (color) {
+            context.fillStyle = color
+            context.fillRect(x * zoom, y * zoom, zoom, zoom)
+          }
+        }
+      }
+    }
+
+    if (showGrid && zoom >= 7) {
+      context.beginPath()
+      context.strokeStyle = 'rgba(120,135,155,.28)'
+      context.lineWidth = 1
+      for (let x = 0; x <= project.width; x += 1) {
+        context.moveTo(x * zoom + 0.5, 0)
+        context.lineTo(x * zoom + 0.5, canvas.height)
+      }
+      for (let y = 0; y <= project.height; y += 1) {
+        context.moveTo(0, y * zoom + 0.5)
+        context.lineTo(canvas.width, y * zoom + 0.5)
+      }
+      context.stroke()
+    }
+  }, [project, zoom, showGrid])
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+      if (event.ctrlKey && event.key.toLowerCase() === 'z') {
+        event.preventDefault()
+        undo()
+      } else if (event.ctrlKey && event.key.toLowerCase() === 'y') {
+        event.preventDefault()
+        redo()
+      } else {
+        const shortcuts: Record<string, Tool> = { b: 'pencil', e: 'eraser', g: 'fill', i: 'eyedropper', l: 'line', r: 'rect' }
+        if (shortcuts[event.key.toLowerCase()]) setTool(shortcuts[event.key.toLowerCase()])
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  })
+
+  function pushHistory(snapshot: SpriteProject) {
+    setPast((items) => [...items.slice(-79), cloneProject(snapshot)])
+    setFuture([])
+  }
+
+  function undo() {
+    if (past.length === 0) return
+    const previous = past[past.length - 1]
+    setPast((items) => items.slice(0, -1))
+    setFuture((items) => [cloneProject(project), ...items].slice(0, 80))
+    setProject(cloneProject(previous))
+  }
+
+  function redo() {
+    if (future.length === 0) return
+    const next = future[0]
+    setFuture((items) => items.slice(1))
+    setPast((items) => [...items.slice(-79), cloneProject(project)])
+    setProject(cloneProject(next))
+  }
+
+  function updateActiveGrid(nextGrid: PixelGrid) {
+    setProject((current) => ({
+      ...current,
+      frames: current.frames.map((frame, frameIndex) =>
+        frameIndex === 0
+          ? {
+              ...frame,
+              layers: frame.layers.map((layer, layerIndex) =>
+                layerIndex === 0 ? { ...layer, pixels: cloneGrid(nextGrid) } : layer,
+              ),
+            }
+          : frame,
+      ),
+    }))
+  }
+
+  function getPosition(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const rect = event.currentTarget.getBoundingClientRect()
+    return {
+      x: Math.max(0, Math.min(project.width - 1, Math.floor((event.clientX - rect.left) * project.width / rect.width))),
+      y: Math.max(0, Math.min(project.height - 1, Math.floor((event.clientY - rect.top) * project.height / rect.height))),
+    }
+  }
+
+  function handlePointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const position = getPosition(event)
+    setCoords(position)
+    event.currentTarget.setPointerCapture(event.pointerId)
+    drawingRef.current = true
+    strokeMovedRef.current = false
+
+    if (tool === 'eyedropper') {
+      setActiveSymbol(activeLayer.pixels[position.y][position.x])
+      drawingRef.current = false
+      return
+    }
+
+    const base = cloneProject(project)
+    if (tool === 'line' || tool === 'rect' || tool === 'rectFill') {
+      shapeStartRef.current = position
+      shapeBaseRef.current = base
+      return
+    }
+
+    pushHistory(base)
+    if (tool === 'pencil' || tool === 'eraser') {
+      const next = cloneGrid(activeLayer.pixels)
+      next[position.y][position.x] = tool === 'eraser' ? '.' : activeSymbol
+      updateActiveGrid(next)
+    } else if (tool === 'fill') {
+      updateActiveGrid(floodFill(activeLayer.pixels, position.x, position.y, activeSymbol))
+    }
+  }
+
+  function handlePointerMove(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const position = getPosition(event)
+    setCoords(position)
+    if (!drawingRef.current) return
+
+    if (tool === 'pencil' || tool === 'eraser') {
+      strokeMovedRef.current = true
+      const next = cloneGrid(activeLayer.pixels)
+      next[position.y][position.x] = tool === 'eraser' ? '.' : activeSymbol
+      updateActiveGrid(next)
+      return
+    }
+
+    if (shapeStartRef.current && shapeBaseRef.current) {
+      const start = shapeStartRef.current
+      const baseGrid = shapeBaseRef.current.frames[0].layers[0].pixels
+      const next =
+        tool === 'line'
+          ? drawLine(baseGrid, start.x, start.y, position.x, position.y, activeSymbol)
+          : drawRectangle(baseGrid, start.x, start.y, position.x, position.y, activeSymbol, tool === 'rectFill')
+      updateActiveGrid(next)
+    }
+  }
+
+  function handlePointerUp() {
+    if (drawingRef.current && (tool === 'line' || tool === 'rect' || tool === 'rectFill') && shapeBaseRef.current) {
+      pushHistory(shapeBaseRef.current)
+    }
+    drawingRef.current = false
+    shapeStartRef.current = null
+    shapeBaseRef.current = null
+  }
+
+  function clearCanvas() {
+    if (!window.confirm('Limpar a camada atual?')) return
+    pushHistory(project)
+    const next = Array.from({ length: project.height }, () => Array(project.width).fill('.'))
+    updateActiveGrid(next)
+  }
+
+  function flip(direction: 'horizontal' | 'vertical') {
+    pushHistory(project)
+    updateActiveGrid(flipGrid(activeLayer.pixels, direction))
+  }
+
+  function resizeDocument() {
+    try {
+      assertDimensions(documentWidth, documentHeight)
+      if (documentWidth === project.width && documentHeight === project.height) return
+      if (!window.confirm(`Redimensionar de ${project.width} × ${project.height} para ${documentWidth} × ${documentHeight}?`)) return
+      pushHistory(project)
+      setProject((current) => ({
+        ...current,
+        width: documentWidth,
+        height: documentHeight,
+        frames: current.frames.map((frame) => ({
+          ...frame,
+          layers: frame.layers.map((layer) => {
+            const resized = Array.from({ length: documentHeight }, () => Array(documentWidth).fill('.'))
+            for (let y = 0; y < Math.min(current.height, documentHeight); y += 1) {
+              for (let x = 0; x < Math.min(current.width, documentWidth); x += 1) {
+                resized[y][x] = layer.pixels[y]?.[x] ?? '.'
+              }
+            }
+            return { ...layer, pixels: resized }
+          }),
+        })),
+      }))
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Dimensões inválidas.')
+    }
+  }
+
+  function exportPng() {
+    const output = document.createElement('canvas')
+    output.width = project.width
+    output.height = project.height
+    const context = output.getContext('2d')
+    if (!context) return
+    context.clearRect(0, 0, output.width, output.height)
+    for (const layer of project.frames[0].layers) {
+      if (!layer.visible) continue
+      for (let y = 0; y < project.height; y += 1) {
+        for (let x = 0; x < project.width; x += 1) {
+          const color = project.palette.find((entry) => entry.symbol === layer.pixels[y][x])?.color
+          if (color) {
+            context.fillStyle = color
+            context.fillRect(x, y, 1, 1)
+          }
+        }
+      }
+    }
+    output.toBlob((blob) => {
+      if (!blob) return
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = 'spriteforge.png'
+      anchor.click()
+      URL.revokeObjectURL(url)
+    }, 'image/png')
+  }
+
+  const tools: Array<{ id: Tool; icon: string; label: string }> = [
+    { id: 'pencil', icon: '✎', label: 'Lápis' },
+    { id: 'eraser', icon: '◩', label: 'Borracha' },
+    { id: 'fill', icon: '▨', label: 'Preencher' },
+    { id: 'eyedropper', icon: '⌖', label: 'Conta-gotas' },
+    { id: 'line', icon: '╱', label: 'Linha' },
+    { id: 'rect', icon: '□', label: 'Retângulo' },
+    { id: 'rectFill', icon: '▣', label: 'Retângulo cheio' },
+  ]
+
+  return (
+    <div className="spriteforge-app">
+      <header className="topbar">
+        <div className="brand">✦ Sprite<span>Forge</span></div>
+        <span className="status">Editor de pixel art · local-first</span>
+        <div className="spacer" />
+        <button onClick={clearCanvas}>Novo</button>
+        <button className="active" onClick={exportPng}>Exportar PNG</button>
+      </header>
+
+      <main className="workspace">
+        <aside className="panel sidebar">
+          <h3>Ferramentas</h3>
+          <div className="tools">
+            {tools.map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                className={`tool ${tool === item.id ? 'active' : ''}`}
+                onClick={() => setTool(item.id)}
+              >
+                <b>{item.icon}</b>{item.label}
+              </button>
+            ))}
+          </div>
+          <div className="section">
+            <h3>Documento</h3>
+            <label className="field">Largura <input type="number" min="1" max={MAX_DIMENSION} value={documentWidth} onChange={(event) => setDocumentWidth(Number(event.target.value))} /></label>
+            <label className="field">Altura <input type="number" min="1" max={MAX_DIMENSION} value={documentHeight} onChange={(event) => setDocumentHeight(Number(event.target.value))} /></label>
+            <button className="full" onClick={resizeDocument}>Redimensionar tela</button>
+            <label className="field">Grade <input type="checkbox" checked={showGrid} onChange={(event) => setShowGrid(event.target.checked)} /></label>
+            <label className="field">Zoom <b>{zoom}×</b></label>
+            <input type="range" min="4" max="32" value={zoom} onChange={(event) => setZoom(Number(event.target.value))} />
+          </div>
+          <div className="section">
+            <h3>Histórico</h3>
+            <div className="row">
+              <button className="full" onClick={undo} disabled={past.length === 0}>↶ Desfazer</button>
+              <button className="full" onClick={redo} disabled={future.length === 0}>↷ Refazer</button>
+            </div>
+            <div className="row quick-actions">
+              <button onClick={() => flip('horizontal')}>Espelhar H</button>
+              <button onClick={() => flip('vertical')}>Espelhar V</button>
+            </div>
+            <p className="hint">Atalhos: B · E · G · I · L · R · Ctrl+Z</p>
+          </div>
+        </aside>
+
+        <section className="center">
+          <div className="toolbar">
+            <span className="muted">Cor ativa:</span>
+            <span className="active-chip" style={{ background: activeColor }} />
+            <strong>{activeSymbol}</strong>
+            <div className="spacer" />
+            <button onClick={() => activeLayer && exportPng()} className="active">Exportar PNG</button>
+          </div>
+
+          <div className="stage">
+            <canvas
+              ref={canvasRef}
+              className="pixel-canvas"
+              style={{ width: project.width * zoom, height: project.height * zoom }}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              onPointerLeave={(event) => {
+                if (!drawingRef.current) setCoords(null)
+              }}
+            />
+          </div>
+
+          <div className="bottom">
+            <span>{coords ? `X: ${coords.x} · Y: ${coords.y}` : 'X: — · Y: —'}</span>
+            <span>{project.width} × {project.height} px</span>
+          </div>
+
+          <div className="panel timeline">
+            <div className="row">
+              <h3>Frames / animação</h3>
+              <div className="spacer" />
+              <button>＋ Frame</button>
+              <button>Duplicar</button>
+            </div>
+            <div className="frames">
+              {project.frames.map((frame, index) => (
+                <button className="frame active" key={frame.id}>Frame {index + 1}</button>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <aside className="right">
+          <div className="panel">
+            <h3>Paleta de cores</h3>
+            <div className="palette">
+              {project.palette.map((entry) => (
+                <button
+                  type="button"
+                  className={`swatch ${entry.symbol === activeSymbol ? 'selected' : ''}`}
+                  key={entry.symbol}
+                  onClick={() => setActiveSymbol(entry.symbol)}
+                  title={entry.color ?? 'Transparente'}
+                >
+                  <span
+                    className="chip"
+                    style={{
+                      background:
+                        entry.color ??
+                        'repeating-conic-gradient(#777 0 25%, #ddd 0 50%) 0/8px 8px',
+                    }}
+                  />
+                  <span className="sym">{entry.symbol === '.' ? '·' : entry.symbol}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="panel">
+            <h3>Camadas</h3>
+            {project.frames[0].layers.map((layer) => (
+              <div className="row layer" key={layer.id}>
+                <b>{layer.name}</b>
+                <span className="muted">{layer.visible ? 'Visível' : 'Oculta'}</span>
+              </div>
+            ))}
+          </div>
+        </aside>
+      </main>
+    </div>
+  )
+}
+
+export default App
