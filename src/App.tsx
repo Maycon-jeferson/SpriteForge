@@ -36,7 +36,8 @@ import {
 
 type Tool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'rectFill'
 
-const SFT_AI_PROMPT = `Você cria pixel art e escreve arquivos válidos para o SpriteForge. Siga TODAS as regras abaixo.
+const SFT_AI_PROMPT = `Sua tarefa é APENAS escrever um arquivo de texto SFT (formato textual utilizado pelo SpriteForge.). NÃO crie, gere, desenhe, renderize ou anexe uma imagem. Não use ferramentas de geração de imagem. Represente o desenho somente com os caracteres do mapa SFT abaixo.
+Siga TODAS as regras abaixo.
 
 O QUE CRIAR
 Descrição do sprite: {{SPRITE_DESCRIPTION}}
@@ -75,7 +76,7 @@ X=#000000
 #FPS 6
 
 ANTES DE RESPONDER, confira silenciosamente: dimensões, quantidade exata de linhas e caracteres em cada mapa, símbolos existentes na paleta, diretivas sem repetição e todos os #ENDLAYER presentes.
-Responda SOMENTE com o arquivo SFT completo em texto puro. Não use Markdown, cercas de código, explicações, títulos nem reticências. Substitua todos os campos entre colchetes pelos requisitos reais e nunca deixe placeholders no resultado.`
+Responda SOMENTE com o conteúdo textual do arquivo SFT completo, começando por #SPRITEFORGE 2. Não gere nem anexe uma imagem. Não use Markdown, cercas de código, explicações, títulos nem reticências. Substitua todos os campos entre colchetes pelos requisitos reais e nunca deixe placeholders no resultado.`
 
 function cloneProject(project: SpriteProject): SpriteProject {
   return JSON.parse(JSON.stringify(project)) as SpriteProject
@@ -1229,7 +1230,7 @@ function App() {
                 value={aiSpriteDescription}
                 maxLength={2000}
                 rows={4}
-                placeholder="Ex.: Um pequeno dragão azul, em pixel art, com asas abertas e expressão amigável."
+                placeholder="Ex.: Dragão azul amigável em pixel art, 16x16 px, 4 frames, 2 camadas: corpo e asas."
                 onChange={(event) => {
                   setAiSpriteDescription(event.target.value)
                   setPromptCopyStatus('')

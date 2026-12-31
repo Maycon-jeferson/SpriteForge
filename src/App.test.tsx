@@ -91,10 +91,13 @@ describe('SpriteForge editor integration', () => {
     const dialog = screen.getByRole('dialog', { name: 'Como usar o SpriteForge e o SFT' })
     expect(within(dialog).getByText(/cole-o em uma IA que gere texto/i)).toBeTruthy()
     expect(within(dialog).getByText(/#SPRITEFORGE 2/)).toBeTruthy()
+    expect(within(dialog).getByText(/NÃO crie, gere, desenhe, renderize ou anexe uma imagem/)).toBeTruthy()
     expect(within(dialog).getByText(/Não coloque linhas em branco dentro de um mapa/)).toBeTruthy()
     expect(within(dialog).getByText(/nunca deixe placeholders no resultado/)).toBeTruthy()
     const description = 'Um dragão azul simpático com asas abertas.'
-    await user.type(within(dialog).getByRole('textbox', { name: 'O que você quer criar?' }), description)
+    const requestField = within(dialog).getByRole('textbox', { name: 'O que você quer criar?' })
+    expect(requestField.getAttribute('placeholder')).toMatch(/16x16 px, 4 frames, 2 camadas/)
+    await user.type(requestField, description)
     expect(dialog.querySelector('.ai-prompt')?.textContent).toContain(`Descrição do sprite: ${description}`)
 
     const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
