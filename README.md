@@ -40,3 +40,4 @@ alvo é sempre a camada ativa.
 
 A aplicação permite adicionar, duplicar, excluir, selecionar e reordenar frames. Cada frame
 mantém suas próprias camadas. A reprodução respeita o FPS configurado e a ordem da timeline.
+O frame anterior pode ser exibido como fantasma opcional sobre o Canvas, sem ser incluído no desenho ou exportação.

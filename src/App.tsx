@@ -35,6 +35,7 @@ function App() {
   const [activeLayerId, setActiveLayerId] = useState('layer-1')
   const [activeFrameIndex, setActiveFrameIndex] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [showOnionSkin, setShowOnionSkin] = useState(true)
   const playTimerRef = useRef<number | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const drawingRef = useRef(false)
@@ -58,6 +59,26 @@ function App() {
 
     context.imageSmoothingEnabled = false
     context.clearRect(0, 0, canvas.width, canvas.height)
+
+    if (showOnionSkin && activeFrameIndex > 0) {
+      const previousFrame = project.frames[activeFrameIndex - 1]
+      context.save()
+      context.globalAlpha = 0.28
+      for (const layer of previousFrame.layers) {
+        if (!layer.visible) continue
+        for (let y = 0; y < project.height; y += 1) {
+          for (let x = 0; x < project.width; x += 1) {
+            const symbol = layer.pixels[y]?.[x] ?? '.'
+            const color = project.palette.find((entry) => entry.symbol === symbol)?.color
+            if (color) {
+              context.fillStyle = color
+              context.fillRect(x * zoom, y * zoom, zoom, zoom)
+            }
+          }
+        }
+      }
+      context.restore()
+    }
 
     for (const layer of activeFrame.layers) {
       if (!layer.visible) continue
@@ -87,7 +108,7 @@ function App() {
       }
       context.stroke()
     }
-  }, [project, zoom, showGrid, activeFrameIndex])
+  }, [project, zoom, showGrid, activeFrameIndex, showOnionSkin])
 
   useEffect(() => {
     if (!playing) {
@@ -574,6 +595,15 @@ function App() {
             <div className="row playback">
               <button type="button" onClick={() => setPlaying((value) => !value)}>
                 {playing ? '■ Pausar' : '▶ Reproduzir'}
+              </button>
+              <button
+                type="button"
+                className={showOnionSkin ? 'active' : ''}
+                onClick={() => setShowOnionSkin((visible) => !visible)}
+                disabled={activeFrameIndex === 0}
+                title="Mostrar o frame anterior como fantasma"
+              >
+                {showOnionSkin ? '◉ Fantasma ligado' : '○ Fantasma desligado'}
               </button>
               <label className="field">FPS
                 <input

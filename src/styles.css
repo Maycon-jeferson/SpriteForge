@@ -49,6 +49,7 @@ input[type="number"] { width: 72px; }
 .timeline-heading h3 { margin: 0; }
 .frame.active { border-color: var(--accent); background: #344c85; }
 .playback { margin-top: 8px; }
+.playback { flex-wrap: wrap; }
 .playback .field { margin: 0; }
 .playback input[type="number"] { width: 64px; }
 
