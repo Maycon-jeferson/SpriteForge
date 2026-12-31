@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import {
   assertDimensions,
   cloneGrid,
@@ -35,6 +35,133 @@ import {
 } from './core/storage/indexedDb'
 
 type Tool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'rectFill'
+type UiLanguage = 'pt-BR' | 'en'
+type UiTheme = 'dark' | 'light'
+type IconName = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rectangle' | 'settings' | 'help' | 'folder' | 'save' | 'add' | 'download' | 'undo' | 'redo' | 'flip-h' | 'flip-v' | 'trash' | 'eye' | 'eye-off' | 'play' | 'pause' | 'move' | 'close' | 'duplicate' | 'rename' | 'lock' | 'unlock' | 'up' | 'down' | 'copy' | 'import' | 'layers' | 'grid' | 'star'
+
+function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
+  return <img className="ui-icon" src={`/icons/${name}.png`} width={size} height={size} aria-hidden="true" draggable={false} />
+}
+
+const ENGLISH_UI: Record<string, string> = {
+  'Como usar': 'Help',
+  'Projetos': 'Projects',
+  'Salvar': 'Save',
+  'Novo projeto': 'New project',
+  'Exportar PNG': 'Export PNG',
+  'Configurações': 'Settings',
+  'Ferramentas': 'Tools',
+  'Lápis': 'Pencil',
+  'Borracha': 'Eraser',
+  'Preencher': 'Fill',
+  'Conta-gotas': 'Eyedropper',
+  'Linha': 'Line',
+  'Retângulo': 'Rectangle',
+  'Retângulo cheio': 'Filled rectangle',
+  'Documento': 'Document',
+  'Largura': 'Width',
+  'Altura': 'Height',
+  'Redimensionar tela': 'Resize canvas',
+  'Grade': 'Grid',
+  'Zoom': 'Zoom',
+  'Histórico': 'History',
+  'Desfazer': 'Undo',
+  'Refazer': 'Redo',
+  'Espelhar H': 'Flip H',
+  'Espelhar V': 'Flip V',
+  'Limpar camada': 'Clear layer',
+  'Atalhos: B · E · G · I · L · R · Ctrl+Z': 'Shortcuts: B · E · G · I · L · R · Ctrl+Z',
+  'Cor ativa:': 'Active color:',
+  'Paleta de cores': 'Color palette',
+  'Transparente': 'Transparent',
+  'Camadas': 'Layers',
+  'Adicionar camada': 'Add layer',
+  'Bloqueada': 'Locked',
+  'Ocultar camada': 'Hide layer',
+  'Mostrar camada': 'Show layer',
+  'Renomear': 'Rename',
+  'Duplicar': 'Duplicate',
+  'Excluir': 'Delete',
+  'Ocultar': 'Hide',
+  'Mostrar': 'Show',
+  'Desbloquear': 'Unlock',
+  'Bloquear': 'Lock',
+  'Subir': 'Move up',
+  'Descer': 'Move down',
+  'Linguagem textual SFT': 'SFT editor',
+  'linhas': 'lines',
+  'Interpretar': 'Apply',
+  'Gerar atual': 'Generate current',
+  'Copiar': 'Copy',
+  'Exportar .SFT': 'Export .SFT',
+  'Importar .SFT': 'Import .SFT',
+  'Todos os PNG': 'All PNGs',
+  'Spritesheet H': 'Spritesheet H',
+  'Spritesheet V': 'Spritesheet V',
+  'Frames / animação': 'Frames / animation',
+  'Frame': 'Frame',
+  'Reproduzir': 'Play',
+  'Pausar': 'Pause',
+  'Fantasma ligado': 'Onion skin on',
+  'Fantasma desligado': 'Onion skin off',
+  'Mostrar o frame anterior como fantasma': 'Show previous frame as onion skin',
+  'Mover': 'Move',
+  'Projetos locais': 'Local projects',
+  'Salvos neste navegador com IndexedDB.': 'Saved in this browser using IndexedDB.',
+  'Salvar agora': 'Save now',
+  'Renomear atual': 'Rename current',
+  'Duplicar atual': 'Duplicate current',
+  'Ainda não há projetos salvos.': 'No saved projects yet.',
+  'Atual': 'Current',
+  'Abrir': 'Open',
+  'Como usar o SpriteForge e o SFT': 'Using SpriteForge and SFT',
+  'Crie um sprite com uma IA e traga o resultado para o editor.': 'Create a sprite with AI and bring the result into the editor.',
+  'O que você quer criar?': 'What would you like to create?',
+  'Escreva sua ideia. Ela será inserida automaticamente no prompt abaixo e incluída ao copiar.': 'Describe your idea. It will be inserted into the prompt below and included when copied.',
+  'Prévia do prompt para a IA': 'AI prompt preview',
+  'Copiar prompt completo': 'Copy full prompt',
+  'Referência rápida:': 'Quick reference:',
+  'Tamanho do texto': 'Text size',
+  'Pequeno': 'Small',
+  'Médio': 'Medium',
+  'Grande': 'Large',
+  'Tema': 'Theme',
+  'Escuro': 'Dark',
+  'Claro': 'Light',
+  'Idioma': 'Language',
+  'Português (Brasil)': 'Portuguese (Brazil)',
+  'Fechar': 'Close',
+  'Fechar ajuda': 'Close help',
+  'Personalize a aparência e o idioma do editor.': 'Customize the editor appearance and language.',
+  'Selecione um idioma da interface, um tema e o tamanho de texto mais confortável.': 'Choose the interface language, a theme, and a comfortable text size.',
+  'Copie o prompt abaixo e cole-o em uma IA que gere texto. Preencha a descrição, dimensões, quantidade de frames e FPS.': 'Copy the prompt below and paste it into a text-generating AI. Fill in the description, dimensions, frame count, and FPS.',
+  'Peça o SFT completo em texto puro. Se a IA incluir explicações ou blocos Markdown, peça para retornar somente o conteúdo SFT.': 'Request the complete SFT as plain text. If the AI adds explanations or Markdown, ask for only the SFT content.',
+  'Traga o resultado para o editor: cole no campo “Linguagem textual SFT” e clique em “Interpretar”, ou salve como arquivo .SFT e use “Importar .SFT”.': 'Bring the result into the editor: paste it into “SFT text language” and click “Apply”, or save it as an .SFT file and use “Import .SFT”.',
+  'Confira as mensagens de validação. Cada linha do mapa precisa ter a largura definida, cada camada deve ter a altura definida em #SIZE e não pode haver linhas vazias dentro do mapa.': 'Check the validation messages. Each map row must match the specified width, each layer must match the #SIZE height, and maps cannot contain blank rows.',
+  'Cada linha do mapa precisa ter a largura definida, cada camada deve ter a altura definida em #SIZE e não pode haver linhas vazias dentro do mapa.': 'Each map row must match the specified width, each layer must match the #SIZE height, and maps cannot contain blank rows.',
+  'Ex.: Dragão azul amigável em pixel art, 16x16 px, 4 frames, 2 camadas: corpo e asas.': 'E.g. a friendly blue dragon in pixel art, 16x16 px, 4 frames, 2 layers: body and wings.',
+  'Prompt copiado. Cole-o na IA e complete os campos entre colchetes, se necessário.': 'Prompt copied. Paste it into the AI and fill in bracketed fields if needed.',
+  'Não foi possível copiar automaticamente. Selecione o texto do prompt e copie manualmente.': 'Could not copy automatically. Select and copy the prompt text manually.',
+  '“.” representa transparência; a paleta associa símbolos a cores; frames e camadas são declarados com #FRAME e #LAYER.': '“.” represents transparency; the palette maps symbols to colors; frames and layers use #FRAME and #LAYER.',
+  'FPS': 'FPS',
+  'Formato válido': 'Valid format',
+  'Exemplo disponível no placeholder': 'Example available in the placeholder',
+  'Texto válido; visual atualizado': 'Valid text; preview updated',
+  'Carregando armazenamento local…': 'Loading local storage…',
+  'Alterações recuperadas do armazenamento local': 'Recovered changes from local storage',
+  'Projeto local aberto': 'Local project opened',
+  'Novo projeto; salvamento automático ativo': 'New project; autosave is on',
+  'Salvando…': 'Saving…',
+  'Falha ao iniciar armazenamento local.': 'Could not initialize local storage.',
+}
+
+function translateUi(text: string, language: UiLanguage) {
+  if (language === 'pt-BR') return text
+  if (text.startsWith('Salvo localmente às ')) return `Saved locally at ${text.slice('Salvo localmente às '.length)}`
+  if (text.startsWith('Armazenamento indisponível: ')) return `Local storage unavailable: ${text.slice('Armazenamento indisponível: '.length)}`
+  if (text.startsWith('Falha ao salvar: ')) return `Save failed: ${text.slice('Falha ao salvar: '.length)}`
+  return ENGLISH_UI[text] ?? text
+}
 
 const SFT_AI_PROMPT = `Sua tarefa é APENAS escrever um arquivo de texto SFT (formato textual utilizado pelo SpriteForge.). NÃO crie, gere, desenhe, renderize ou anexe uma imagem. Não use ferramentas de geração de imagem. Represente o desenho somente com os caracteres do mapa SFT abaixo.
 Siga TODAS as regras abaixo.
@@ -82,6 +209,45 @@ function cloneProject(project: SpriteProject): SpriteProject {
   return JSON.parse(JSON.stringify(project)) as SpriteProject
 }
 
+function FrameThumbnail({ project, frame }: { project: SpriteProject; frame: SpriteProject['frames'][number] }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+
+    const previewSize = 36
+    const scale = Math.min(1, previewSize / Math.max(project.width, project.height))
+    const previewWidth = Math.max(1, Math.round(project.width * scale))
+    const previewHeight = Math.max(1, Math.round(project.height * scale))
+    canvas.width = previewWidth
+    canvas.height = previewHeight
+
+    const context = canvas.getContext('2d')
+    if (!context) return
+    context.clearRect(0, 0, previewWidth, previewHeight)
+
+    const palette = new Map(project.palette.map(({ symbol, color }) => [symbol, color]))
+    for (let y = 0; y < previewHeight; y += 1) {
+      const sourceY = Math.min(project.height - 1, Math.floor((y + 0.5) * project.height / previewHeight))
+      for (let x = 0; x < previewWidth; x += 1) {
+        const sourceX = Math.min(project.width - 1, Math.floor((x + 0.5) * project.width / previewWidth))
+        for (const layer of frame.layers) {
+          if (!layer.visible) continue
+          const symbol = layer.pixels[sourceY]?.[sourceX] ?? '.'
+          const color = palette.get(symbol)
+          if (color) {
+            context.fillStyle = color
+            context.fillRect(x, y, 1, 1)
+          }
+        }
+      }
+    }
+  }, [frame, project.height, project.palette, project.width])
+
+  return <canvas ref={canvasRef} className="frame-thumbnail" aria-hidden="true" />
+}
+
 function App() {
   const [project, setProject] = useState<SpriteProject>(() => createInitialProject())
   const [activeSymbol, setActiveSymbol] = useState('1')
@@ -104,6 +270,10 @@ function App() {
   const [storedProjects, setStoredProjects] = useState<StoredProject[]>([])
   const [showProjectManager, setShowProjectManager] = useState(false)
   const [showHelpModal, setShowHelpModal] = useState(false)
+  const [showSettingsModal, setShowSettingsModal] = useState(false)
+  const [uiLanguage, setUiLanguage] = useState<UiLanguage>('pt-BR')
+  const [uiTheme, setUiTheme] = useState<UiTheme>('dark')
+  const [uiTextSize, setUiTextSize] = useState(13)
   const [aiSpriteDescription, setAiSpriteDescription] = useState('')
   const [promptCopyStatus, setPromptCopyStatus] = useState('')
   const [storageReady, setStorageReady] = useState(false)
@@ -125,10 +295,14 @@ function App() {
     activeFrame.layers.find((layer) => layer.id === activeLayerId) ?? activeFrame.layers[0]
   const activeColor =
     project.palette.find((entry) => entry.symbol === activeSymbol)?.color ?? '#171717'
+  const t = (text: string) => translateUi(text, uiLanguage)
   const customizedAiPrompt = SFT_AI_PROMPT.replace(
     '{{SPRITE_DESCRIPTION}}',
     aiSpriteDescription.trim() || '[descreva o personagem ou objeto, pose, estilo e cores]',
   )
+  const appStyle: CSSProperties & { '--text-scale': string } = {
+    '--text-scale': (uiTextSize / 13).toFixed(2),
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -763,14 +937,14 @@ function App() {
     }
   }
 
-  const tools: Array<{ id: Tool; icon: string; label: string }> = [
-    { id: 'pencil', icon: '✎', label: 'Lápis' },
-    { id: 'eraser', icon: '◩', label: 'Borracha' },
-    { id: 'fill', icon: '▨', label: 'Preencher' },
-    { id: 'eyedropper', icon: '⌖', label: 'Conta-gotas' },
-    { id: 'line', icon: '╱', label: 'Linha' },
-    { id: 'rect', icon: '□', label: 'Retângulo' },
-    { id: 'rectFill', icon: '▣', label: 'Retângulo cheio' },
+  const tools: Array<{ id: Tool; icon: IconName; label: string }> = [
+    { id: 'pencil', icon: 'pencil', label: t('Lápis') },
+    { id: 'eraser', icon: 'eraser', label: t('Borracha') },
+    { id: 'fill', icon: 'fill', label: t('Preencher') },
+    { id: 'eyedropper', icon: 'eyedropper', label: t('Conta-gotas') },
+    { id: 'line', icon: 'line', label: t('Linha') },
+    { id: 'rect', icon: 'rectangle', label: t('Retângulo') },
+    { id: 'rectFill', icon: 'rectangle', label: t('Retângulo cheio') },
   ]
 
   function interpretTextNow() {
@@ -858,28 +1032,37 @@ function App() {
   }
 
   return (
-    <div className="spriteforge-app">
+    <div
+      className="spriteforge-app"
+      data-theme={uiTheme}
+      data-text-size={uiTextSize}
+      lang={uiLanguage}
+      style={appStyle}
+    >
       <header className="topbar">
-        <div className="brand">✦ Sprite<span>Forge</span></div>
+        <div className="brand"><Icon name="star" size={20} /> Sprite<span>Forge</span></div>
         <div className="project-indicator">
           <strong>{project.name}</strong>
-          <span className="status">{saveStatus}</span>
+          <span className="status">{t(saveStatus)}</span>
         </div>
         <div className="spacer" />
         <button type="button" className="help-button" onClick={() => setShowHelpModal(true)}>
-          ? Como usar
+          <Icon name="help" /> {t('Como usar')}
         </button>
-        <button onClick={() => setShowProjectManager(true)}>Projetos</button>
+        <button type="button" className="settings-button" onClick={() => setShowSettingsModal(true)} aria-label={t('Configurações')} title={t('Configurações')}>
+          <Icon name="settings" size={22} />
+        </button>
+        <button onClick={() => setShowProjectManager(true)}><Icon name="folder" />{t('Projetos')}</button>
         <button onClick={() => void saveCurrentProject().catch((error: unknown) => {
           window.alert(error instanceof Error ? error.message : 'Não foi possível salvar o projeto.')
-        })} disabled={!storageReady}>Salvar</button>
-        <button onClick={() => void createNewProject()} disabled={!storageReady}>Novo projeto</button>
-        <button className="active" onClick={exportPng}>Exportar PNG</button>
+        })} disabled={!storageReady}><Icon name="save" />{t('Salvar')}</button>
+        <button onClick={() => void createNewProject()} disabled={!storageReady}><Icon name="add" />{t('Novo projeto')}</button>
+        <button className="active" onClick={exportPng}><Icon name="download" />{t('Exportar PNG')}</button>
       </header>
 
       <main className="workspace">
         <aside className="panel sidebar">
-          <h3>Ferramentas</h3>
+          <h3>{t('Ferramentas')}</h3>
           <div className="tools">
             {tools.map((item) => (
               <button
@@ -887,42 +1070,44 @@ function App() {
                 key={item.id}
                 className={`tool ${tool === item.id ? 'active' : ''}`}
                 onClick={() => setTool(item.id)}
+                aria-label={item.label}
+                title={item.label}
               >
-                <b>{item.icon}</b>{item.label}
+                <Icon name={item.icon} size={22} />
               </button>
             ))}
           </div>
-          <div className="section">
-            <h3>Documento</h3>
-            <label className="field">Largura <input type="number" min="1" max={MAX_DIMENSION} value={documentWidth} onChange={(event) => setDocumentWidth(Number(event.target.value))} /></label>
-            <label className="field">Altura <input type="number" min="1" max={MAX_DIMENSION} value={documentHeight} onChange={(event) => setDocumentHeight(Number(event.target.value))} /></label>
-            <button className="full" onClick={resizeDocument}>Redimensionar tela</button>
-            <label className="field">Grade <input type="checkbox" checked={showGrid} onChange={(event) => setShowGrid(event.target.checked)} /></label>
-            <label className="field">Zoom <b>{zoom}×</b></label>
+          <div className="section document-section">
+            <h3>{t('Documento')}</h3>
+            <label className="field">{t('Largura')} <input type="number" min="1" max={MAX_DIMENSION} value={documentWidth} onChange={(event) => setDocumentWidth(Number(event.target.value))} /></label>
+            <label className="field">{t('Altura')} <input type="number" min="1" max={MAX_DIMENSION} value={documentHeight} onChange={(event) => setDocumentHeight(Number(event.target.value))} /></label>
+            <button className="full" onClick={resizeDocument}>{t('Redimensionar tela')}</button>
+            <label className="field grade-field"><span className="icon-label"><Icon name="grid" size={16} />{t('Grade')}</span> <input type="checkbox" checked={showGrid} onChange={(event) => setShowGrid(event.target.checked)} /></label>
+            <label className="field">{t('Zoom')} <b>{zoom}×</b></label>
             <input type="range" min="4" max="32" value={zoom} onChange={(event) => setZoom(Number(event.target.value))} />
           </div>
-          <div className="section">
-            <h3>Histórico</h3>
+          <div className="section history-section">
+            <h3>{t('Histórico')}</h3>
             <div className="row">
-              <button className="full" onClick={undo} disabled={past.length === 0}>↶ Desfazer</button>
-              <button className="full" onClick={redo} disabled={future.length === 0}>↷ Refazer</button>
+              <button className="full" onClick={undo} disabled={past.length === 0}><Icon name="undo" />{t('Desfazer')}</button>
+              <button className="full" onClick={redo} disabled={future.length === 0}><Icon name="redo" />{t('Refazer')}</button>
             </div>
             <div className="row quick-actions">
-              <button onClick={() => flip('horizontal')}>Espelhar H</button>
-              <button onClick={() => flip('vertical')}>Espelhar V</button>
-              <button onClick={clearCanvas}>Limpar camada</button>
+              <button onClick={() => flip('horizontal')}><Icon name="flip-h" size={15} />{t('Espelhar H')}</button>
+              <button onClick={() => flip('vertical')}><Icon name="flip-v" size={15} />{t('Espelhar V')}</button>
+              <button onClick={clearCanvas}><Icon name="trash" size={15} />{t('Limpar camada')}</button>
             </div>
-            <p className="hint">Atalhos: B · E · G · I · L · R · Ctrl+Z</p>
+            <p className="hint">{t('Atalhos: B · E · G · I · L · R · Ctrl+Z')}</p>
           </div>
         </aside>
 
         <section className="center">
           <div className="toolbar">
-            <span className="muted">Cor ativa:</span>
+            <span className="muted">{t('Cor ativa:')}</span>
             <span className="active-chip" style={{ background: activeColor }} />
             <strong>{activeSymbol}</strong>
             <div className="spacer" />
-            <button onClick={exportPng} className="active">Exportar PNG</button>
+            <button onClick={exportPng} className="active"><Icon name="download" />{t('Exportar PNG')}</button>
           </div>
 
           <div className="stage">
@@ -943,64 +1128,14 @@ function App() {
           <div className="bottom">
             <span>{coords ? `X: ${coords.x} · Y: ${coords.y}` : 'X: — · Y: —'}</span>
             <span>{project.width} × {project.height} px</span>
+            <a className="icons8-credit" href="https://icons8.com" target="_blank" rel="noreferrer">Icons by Icons8</a>
           </div>
 
-          <div className="panel timeline">
-            <div className="row timeline-heading">
-              <h3>Frames / animação</h3>
-              <div className="spacer" />
-              <button type="button" onClick={addNewFrame}>＋ Frame</button>
-              <button type="button" onClick={duplicateActiveFrame}>Duplicar</button>
-              <button type="button" onClick={deleteActiveFrame} disabled={project.frames.length === 1}>Excluir</button>
-            </div>
-            <div className="frames">
-              {project.frames.map((frame, index) => (
-                <button
-                  type="button"
-                  className={`frame ${index === activeFrameIndex ? 'active' : ''}`}
-                  key={frame.id}
-                  onClick={() => selectFrame(index)}
-                >
-                  <span>Frame {index + 1}</span>
-                </button>
-              ))}
-            </div>
-            <div className="row playback">
-              <button type="button" onClick={() => setPlaying((value) => !value)}>
-                {playing ? '■ Pausar' : '▶ Reproduzir'}
-              </button>
-              <button
-                type="button"
-                className={showOnionSkin ? 'active' : ''}
-                onClick={() => setShowOnionSkin((visible) => !visible)}
-                disabled={activeFrameIndex === 0}
-                title="Mostrar o frame anterior como fantasma"
-              >
-                {showOnionSkin ? '◉ Fantasma ligado' : '○ Fantasma desligado'}
-              </button>
-              <label className="field">FPS
-                <input
-                  type="number"
-                  min="1"
-                  max="30"
-                  value={project.fps}
-                  onChange={(event) =>
-                    setProject((current) => ({
-                      ...current,
-                      fps: Math.max(1, Math.min(30, Number(event.target.value) || 1)),
-                    }))
-                  }
-                />
-              </label>
-              <button type="button" onClick={() => reorderActiveFrame(Math.max(0, activeFrameIndex - 1))} disabled={activeFrameIndex === 0}>← Mover</button>
-              <button type="button" onClick={() => reorderActiveFrame(Math.min(project.frames.length - 1, activeFrameIndex + 1))} disabled={activeFrameIndex === project.frames.length - 1}>Mover →</button>
-            </div>
-          </div>
         </section>
 
         <aside className="right">
           <div className="panel">
-            <h3>Paleta de cores</h3>
+            <h3>{t('Paleta de cores')}</h3>
             <div className="palette">
               {project.palette.map((entry) => (
                 <button
@@ -1008,7 +1143,7 @@ function App() {
                   className={`swatch ${entry.symbol === activeSymbol ? 'selected' : ''}`}
                   key={entry.symbol}
                   onClick={() => setActiveSymbol(entry.symbol)}
-                  title={entry.color ?? 'Transparente'}
+                  title={entry.color ?? t('Transparente')}
                 >
                   <span
                     className="chip"
@@ -1025,8 +1160,8 @@ function App() {
           </div>
           <div className="panel">
             <div className="row layer-heading">
-              <h3>Camadas</h3>
-              <button type="button" onClick={addNewLayer} title="Adicionar camada">＋</button>
+              <h3>{t('Camadas')}</h3>
+              <button type="button" onClick={addNewLayer} title={t('Adicionar camada')}><Icon name="add" /></button>
             </div>
             <div className="layers">
               {[...activeFrame.layers].reverse().map((layer) => (
@@ -1042,13 +1177,13 @@ function App() {
                 >
                   <span className="layer-main">
                     <b>{layer.name}</b>
-                    {layer.locked && <span className="layer-locked">Bloqueada</span>}
+                    {layer.locked && <span className="layer-locked">{t('Bloqueada')}</span>}
                   </span>
                   <span className="layer-actions">
                     <span
                       role="button"
                       tabIndex={0}
-                      title={layer.visible ? 'Ocultar camada' : 'Mostrar camada'}
+                      title={layer.visible ? t('Ocultar camada') : t('Mostrar camada')}
                       onClick={(event) => {
                         event.stopPropagation()
                         setActiveLayerId(layer.id)
@@ -1068,35 +1203,35 @@ function App() {
                         }))
                       }}
                     >
-                      {layer.visible ? '◉' : '○'}
+                      <Icon name={layer.visible ? 'eye' : 'eye-off'} size={16} />
                     </span>
                   </span>
                 </div>
               ))}
             </div>
             <div className="row layer-controls">
-              <button type="button" onClick={renameActiveLayer}>Renomear</button>
-              <button type="button" onClick={duplicateActiveLayer}>Duplicar</button>
-              <button type="button" onClick={removeActiveLayer}>Excluir</button>
+              <button type="button" onClick={renameActiveLayer}><Icon name="rename" size={14} />{t('Renomear')}</button>
+              <button type="button" onClick={duplicateActiveLayer}><Icon name="duplicate" size={14} />{t('Duplicar')}</button>
+              <button type="button" onClick={removeActiveLayer}><Icon name="trash" size={14} />{t('Excluir')}</button>
             </div>
             <div className="row layer-controls">
               <button type="button" onClick={() => toggleActiveLayer('visible')}>
-                {activeLayer.visible ? 'Ocultar' : 'Mostrar'}
+                <Icon name={activeLayer.visible ? 'eye-off' : 'eye'} size={14} />{activeLayer.visible ? t('Ocultar') : t('Mostrar')}
               </button>
               <button type="button" onClick={() => toggleActiveLayer('locked')}>
-                {activeLayer.locked ? 'Desbloquear' : 'Bloquear'}
+                <Icon name={activeLayer.locked ? 'unlock' : 'lock'} size={14} />{activeLayer.locked ? t('Desbloquear') : t('Bloquear')}
               </button>
             </div>
             <div className="row layer-controls">
-              <button type="button" onClick={() => reorderActiveLayer('up')}>Subir</button>
-              <button type="button" onClick={() => reorderActiveLayer('down')}>Descer</button>
+              <button type="button" onClick={() => reorderActiveLayer('up')}><Icon name="up" size={14} />{t('Subir')}</button>
+              <button type="button" onClick={() => reorderActiveLayer('down')}><Icon name="down" size={14} />{t('Descer')}</button>
             </div>
           </div>
           <div className="panel text-panel">
             <div className="row text-panel-heading">
-              <h3>Linguagem textual SFT</h3>
+              <h3>{t('Linguagem textual SFT')}</h3>
               <span className="line-count">
-                {countTextLines(textCode || EXAMPLE_SFT)} linhas
+                {countTextLines(textCode || EXAMPLE_SFT)} {t('linhas')}
               </span>
             </div>
             <div className="code-editor">
@@ -1120,17 +1255,17 @@ function App() {
                   textFromVisualRef.current = false
                   setTextCode(event.target.value)
                 }}
-                aria-label="Editor de código SFT"
+                aria-label={uiLanguage === 'en' ? 'SFT code editor' : 'Editor de código SFT'}
               />
             </div>
             <div className="row text-actions">
-              <button type="button" className="active" onClick={interpretTextNow}>Interpretar</button>
-              <button type="button" onClick={() => setTextCode(serializeSft(project))}>Gerar atual</button>
-              <button type="button" onClick={copyText}>Copiar</button>
+              <button type="button" className="active" onClick={interpretTextNow}><Icon name="download" size={14} />{t('Interpretar')}</button>
+              <button type="button" onClick={() => setTextCode(serializeSft(project))}><Icon name="layers" size={14} />{t('Gerar atual')}</button>
+              <button type="button" onClick={copyText}><Icon name="copy" size={14} />{t('Copiar')}</button>
             </div>
             <div className="row export-actions">
-              <button type="button" onClick={exportSft}>Exportar .SFT</button>
-              <button type="button" onClick={openSftFilePicker}>Importar .SFT</button>
+              <button type="button" onClick={exportSft}><Icon name="download" size={14} />{t('Exportar .SFT')}</button>
+              <button type="button" onClick={openSftFilePicker}><Icon name="import" size={14} />{t('Importar .SFT')}</button>
               <input
                 ref={sftFileInputRef}
                 className="hidden-file-input"
@@ -1142,12 +1277,12 @@ function App() {
                   event.target.value = ''
                 }}
               />
-              <button type="button" onClick={exportAllFrames}>Todos os PNG</button>
-              <button type="button" onClick={() => exportSpritesheet('horizontal')}>Spritesheet H</button>
-              <button type="button" onClick={() => exportSpritesheet('vertical')}>Spritesheet V</button>
+              <button type="button" onClick={exportAllFrames}><Icon name="download" size={14} />{t('Todos os PNG')}</button>
+              <button type="button" onClick={() => exportSpritesheet('horizontal')}><Icon name="layers" size={14} />{t('Spritesheet H')}</button>
+              <button type="button" onClick={() => exportSpritesheet('vertical')}><Icon name="layers" size={14} />{t('Spritesheet V')}</button>
             </div>
             <div className={textErrors.length ? 'text-status error' : 'text-status'}>
-              {textStatus}
+              {t(textStatus)}
             </div>
             {textErrors.map((error, index) => (
               <div className="text-error" key={`${error.line}-${index}`}>
@@ -1157,6 +1292,115 @@ function App() {
           </div>
         </aside>
       </main>
+      <footer className="panel timeline">
+        <div className="row timeline-heading">
+          <h3>{t('Frames / animação')}</h3>
+          <div className="spacer" />
+          <button type="button" onClick={addNewFrame}><Icon name="add" size={15} />{t('Frame')}</button>
+          <button type="button" onClick={duplicateActiveFrame}><Icon name="duplicate" size={15} />{t('Duplicar')}</button>
+          <button type="button" onClick={deleteActiveFrame} disabled={project.frames.length === 1}><Icon name="trash" size={15} />{t('Excluir')}</button>
+        </div>
+        <div className="frames">
+          {project.frames.map((frame, index) => (
+            <button
+              type="button"
+              className={`frame ${index === activeFrameIndex ? 'active' : ''}`}
+              key={frame.id}
+              onClick={() => selectFrame(index)}
+              aria-label={`${t('Frame')} ${index + 1}`}
+              title={`${t('Frame')} ${index + 1}`}
+            >
+              <FrameThumbnail project={project} frame={frame} />
+              <span className="frame-index">{index + 1}</span>
+            </button>
+          ))}
+        </div>
+        <div className="row playback">
+          <button type="button" onClick={() => setPlaying((value) => !value)}>
+            <Icon name={playing ? 'pause' : 'play'} size={15} />{playing ? t('Pausar') : t('Reproduzir')}
+          </button>
+          <button
+            type="button"
+            className={showOnionSkin ? 'active' : ''}
+            onClick={() => setShowOnionSkin((visible) => !visible)}
+            disabled={activeFrameIndex === 0}
+            title={t('Mostrar o frame anterior como fantasma')}
+          >
+            <Icon name={showOnionSkin ? 'eye' : 'eye-off'} size={15} />{showOnionSkin ? t('Fantasma ligado') : t('Fantasma desligado')}
+          </button>
+          <label className="field">{t('FPS')}
+            <input
+              type="number"
+              min="1"
+              max="30"
+              value={project.fps}
+              onChange={(event) =>
+                setProject((current) => ({
+                  ...current,
+                  fps: Math.max(1, Math.min(30, Number(event.target.value) || 1)),
+                }))
+              }
+            />
+          </label>
+          <button type="button" onClick={() => reorderActiveFrame(Math.max(0, activeFrameIndex - 1))} disabled={activeFrameIndex === 0}><Icon name="up" size={14} />{t('Mover')}</button>
+          <button type="button" onClick={() => reorderActiveFrame(Math.min(project.frames.length - 1, activeFrameIndex + 1))} disabled={activeFrameIndex === project.frames.length - 1}><Icon name="down" size={14} />{t('Mover')}</button>
+        </div>
+      </footer>
+      {showSettingsModal && (
+        <div className="modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setShowSettingsModal(false)
+        }}>
+          <section className="project-dialog settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+            <div className="row project-dialog-heading">
+              <div>
+                <h2 id="settings-title">{t('Configurações')}</h2>
+                <p className="muted">{t('Selecione um idioma da interface, um tema e o tamanho de texto mais confortável.')}</p>
+              </div>
+              <button type="button" onClick={() => setShowSettingsModal(false)} aria-label={t('Fechar')}><Icon name="close" /></button>
+            </div>
+            <label className="settings-field">
+              <span>{t('Tamanho do texto')}</span>
+              <div className="settings-range">
+                <input
+                  type="range"
+                  aria-label={t('Tamanho do texto')}
+                  min="12"
+                  max="16"
+                  step="1"
+                  value={uiTextSize}
+                  onChange={(event) => setUiTextSize(Number(event.target.value))}
+                />
+                <output>{uiTextSize}px</output>
+              </div>
+            </label>
+            <label className="settings-field">
+              <span>{t('Tema')}</span>
+              <select
+                aria-label={t('Tema')}
+                value={uiTheme}
+                onChange={(event) => setUiTheme(event.target.value as UiTheme)}
+              >
+                <option value="dark">{t('Escuro')}</option>
+                <option value="light">{t('Claro')}</option>
+              </select>
+            </label>
+            <label className="settings-field">
+              <span>{t('Idioma')}</span>
+              <select
+                aria-label={t('Idioma')}
+                value={uiLanguage}
+                onChange={(event) => setUiLanguage(event.target.value as UiLanguage)}
+              >
+                <option value="pt-BR">{t('Português (Brasil)')}</option>
+                <option value="en">{t('English')}</option>
+              </select>
+            </label>
+            <div className="row settings-actions">
+              <button type="button" className="active" onClick={() => setShowSettingsModal(false)}>{t('Fechar')}</button>
+            </div>
+          </section>
+        </div>
+      )}
       {showProjectManager && (
         <div className="modal-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setShowProjectManager(false)
@@ -1164,21 +1408,21 @@ function App() {
           <section className="project-dialog" role="dialog" aria-modal="true" aria-labelledby="projects-title">
             <div className="row project-dialog-heading">
               <div>
-                <h2 id="projects-title">Projetos locais</h2>
-                <p className="muted">Salvos neste navegador com IndexedDB.</p>
+                <h2 id="projects-title">{t('Projetos locais')}</h2>
+                <p className="muted">{t('Salvos neste navegador com IndexedDB.')}</p>
               </div>
-              <button type="button" onClick={() => setShowProjectManager(false)} aria-label="Fechar">×</button>
+              <button type="button" onClick={() => setShowProjectManager(false)} aria-label={t('Fechar')}><Icon name="close" /></button>
             </div>
             <div className="row project-manager-actions">
-              <button type="button" className="active" onClick={() => void createNewProject()} disabled={!storageReady}>＋ Novo projeto</button>
+              <button type="button" className="active" onClick={() => void createNewProject()} disabled={!storageReady}><Icon name="add" />{t('Novo projeto')}</button>
               <button type="button" onClick={() => void saveCurrentProject().catch((error: unknown) => {
                 window.alert(error instanceof Error ? error.message : 'Não foi possível salvar o projeto.')
-              })}>Salvar agora</button>
-              <button type="button" onClick={renameCurrentProject}>Renomear atual</button>
-              <button type="button" onClick={() => void duplicateCurrentProject()}>Duplicar atual</button>
+              })}>{t('Salvar agora')}</button>
+              <button type="button" onClick={renameCurrentProject}>{t('Renomear atual')}</button>
+              <button type="button" onClick={() => void duplicateCurrentProject()}>{t('Duplicar atual')}</button>
             </div>
             {storedProjects.length === 0 ? (
-              <p className="muted empty-project-list">Ainda não há projetos salvos.</p>
+              <p className="muted empty-project-list">{t('Ainda não há projetos salvos.')}</p>
             ) : (
               <div className="project-list">
                 {storedProjects.map((record) => (
@@ -1192,9 +1436,9 @@ function App() {
                     </div>
                     <div className="row saved-project-actions">
                       <button type="button" onClick={() => void openProject(record.id)}>
-                        {record.id === projectId ? 'Atual' : 'Abrir'}
+                        {record.id === projectId ? t('Atual') : t('Abrir')}
                       </button>
-                      <button type="button" onClick={() => void removeStoredProject(record.id)}>Excluir</button>
+                      <button type="button" onClick={() => void removeStoredProject(record.id)}>{t('Excluir')}</button>
                     </div>
                   </article>
                 ))}
@@ -1210,41 +1454,41 @@ function App() {
           <section className="project-dialog help-dialog" role="dialog" aria-modal="true" aria-labelledby="help-title">
             <div className="row project-dialog-heading">
               <div>
-                <h2 id="help-title">Como usar o SpriteForge e o SFT</h2>
-                <p className="muted">Crie um sprite com uma IA e traga o resultado para o editor.</p>
+                <h2 id="help-title">{t('Como usar o SpriteForge e o SFT')}</h2>
+                <p className="muted">{t('Crie um sprite com uma IA e traga o resultado para o editor.')}</p>
               </div>
-              <button type="button" onClick={() => setShowHelpModal(false)} aria-label="Fechar ajuda">×</button>
+              <button type="button" onClick={() => setShowHelpModal(false)} aria-label={t('Fechar ajuda')}><Icon name="close" /></button>
             </div>
             <ol className="help-steps">
-              <li><strong>Copie o prompt</strong> abaixo e cole-o em uma IA que gere texto. Preencha a descrição, dimensões, quantidade de frames e FPS.</li>
-              <li><strong>Peça o SFT completo</strong> em texto puro. Se a IA incluir explicações ou blocos Markdown, peça para retornar somente o conteúdo SFT.</li>
-              <li><strong>Traga o resultado</strong> para o editor: cole no campo “Linguagem textual SFT” e clique em <strong>Interpretar</strong>, ou salve como arquivo .SFT e use <strong>Importar .SFT</strong>.</li>
-              <li><strong>Confira as mensagens de validação.</strong> Cada linha do mapa precisa ter a largura definida, cada camada deve ter a altura definida em #SIZE e não pode haver linhas vazias dentro do mapa.</li>
+              <li>{t('Copie o prompt abaixo e cole-o em uma IA que gere texto. Preencha a descrição, dimensões, quantidade de frames e FPS.')}</li>
+              <li>{t('Peça o SFT completo em texto puro. Se a IA incluir explicações ou blocos Markdown, peça para retornar somente o conteúdo SFT.')}</li>
+              <li>{t('Traga o resultado para o editor: cole no campo “Linguagem textual SFT” e clique em “Interpretar”, ou salve como arquivo .SFT e use “Importar .SFT”.')}</li>
+              <li>{t('Confira as mensagens de validação. Cada linha do mapa precisa ter a largura definida, cada camada deve ter a altura definida em #SIZE e não pode haver linhas vazias dentro do mapa.')}</li>
             </ol>
             <section className="ai-request-panel" aria-labelledby="ai-request-title">
-              <label id="ai-request-title" htmlFor="ai-sprite-description">O que você quer criar?</label>
-              <p>Escreva sua ideia. Ela será inserida automaticamente no prompt abaixo e incluída ao copiar.</p>
+              <label id="ai-request-title" htmlFor="ai-sprite-description">{t('O que você quer criar?')}</label>
+              <p>{t('Escreva sua ideia. Ela será inserida automaticamente no prompt abaixo e incluída ao copiar.')}</p>
               <textarea
                 id="ai-sprite-description"
                 className="ai-description"
                 value={aiSpriteDescription}
                 maxLength={2000}
                 rows={4}
-                placeholder="Ex.: Dragão azul amigável em pixel art, 16x16 px, 4 frames, 2 camadas: corpo e asas."
+                placeholder={t('Ex.: Dragão azul amigável em pixel art, 16x16 px, 4 frames, 2 camadas: corpo e asas.')}
                 onChange={(event) => {
                   setAiSpriteDescription(event.target.value)
                   setPromptCopyStatus('')
                 }}
               />
             </section>
-            <h3 className="help-section-title">Prévia do prompt para a IA</h3>
+            <h3 className="help-section-title">{t('Prévia do prompt para a IA')}</h3>
             <pre className="ai-prompt">{customizedAiPrompt}</pre>
             <div className="row help-actions">
-              <button type="button" className="active" onClick={() => void copyAiPrompt()}>Copiar prompt completo</button>
-              <span className="muted" role="status">{promptCopyStatus}</span>
+              <button type="button" className="active" onClick={() => void copyAiPrompt()}>{t('Copiar prompt completo')}</button>
+              <span className="muted" role="status">{t(promptCopyStatus)}</span>
             </div>
             <div className="help-reference">
-              <strong>Referência rápida:</strong> “.” representa transparência; a paleta associa símbolos a cores; frames e camadas são declarados com #FRAME e #LAYER.
+              <strong>{t('Referência rápida:')}</strong> {t('“.” representa transparência; a paleta associa símbolos a cores; frames e camadas são declarados com #FRAME e #LAYER.')}
             </div>
           </section>
         </div>

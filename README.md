@@ -83,3 +83,6 @@ de símbolos/versões e não executa conteúdo importado. PNGs e spritesheets t�
 
 O guia SFT e o sprite de exemplo acompanham o projeto. Execute `npm test` e `npm run build`
 antes de distribuir; o build pode ser conferido localmente com `npm run preview`.
+A barra de ferramentas mostra ícones com rótulos acessíveis; Configurações permite ajustar
+o tamanho do texto de 12 a 16 px, alternar entre temas escuro e claro e escolher português
+ou inglês. A timeline apresenta miniaturas dos frames em uma faixa visual.

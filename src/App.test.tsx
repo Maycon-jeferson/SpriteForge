@@ -48,6 +48,8 @@ describe('SpriteForge editor integration', () => {
     await user.click(screen.getByRole('button', { name: 'Interpretar' }))
 
     expect(await screen.findByRole('button', { name: 'Frame 3' })).toBeTruthy()
+    expect(container.querySelectorAll('canvas.frame-thumbnail')).toHaveLength(3)
+    expect(screen.getByRole('button', { name: 'Frame 3' }).textContent).toBe('3')
     const canvas = container.querySelector<HTMLCanvasElement>('canvas.pixel-canvas')
     expect(canvas).not.toBeNull()
     expect(canvas?.width).toBe(16 * 12)
@@ -121,5 +123,32 @@ describe('SpriteForge editor integration', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Fechar ajuda' }))
     expect(screen.queryByRole('dialog', { name: 'Como usar o SpriteForge e o SFT' })).toBeNull()
+  })
+
+  it('keeps drawing tools icon-only and applies the appearance and language settings', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<App />)
+
+    const pencilTool = screen.getByRole('button', { name: 'Lápis' })
+    expect(pencilTool.querySelector('img')?.getAttribute('src')).toBe('/icons/pencil.png')
+
+    await user.click(screen.getByRole('button', { name: 'Configurações' }))
+    const dialog = screen.getByRole('dialog', { name: 'Configurações' })
+    const textSizeSlider = within(dialog).getByRole('slider', { name: 'Tamanho do texto' })
+
+    expect(textSizeSlider.getAttribute('min')).toBe('12')
+    expect(textSizeSlider.getAttribute('max')).toBe('16')
+    fireEvent.change(textSizeSlider, { target: { value: '16' } })
+    await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Tema' }), 'light')
+    await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Idioma' }), 'en')
+
+    const app = container.querySelector('.spriteforge-app')
+    expect(app?.getAttribute('data-text-size')).toBe('16')
+    expect(app?.getAttribute('style')).toContain('--text-scale: 1.23')
+    expect(app?.getAttribute('data-theme')).toBe('light')
+    expect(app?.getAttribute('lang')).toBe('en')
+    expect(screen.getByRole('heading', { name: 'Tools' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Pencil' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy()
   })
 })
