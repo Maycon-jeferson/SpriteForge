@@ -167,6 +167,8 @@ const ENGLISH_UI: Record<string, string> = {
   'Área de desenho': 'Drawing area',
   'Cor ativa:': 'Active color:',
   'Paleta de cores': 'Color palette',
+  'Editar cor de todos os pixels do símbolo selecionado': 'Edit the color of every pixel using the selected symbol',
+  'Editar cor da paleta': 'Edit palette color',
   'Transparente': 'Transparent',
   'Camadas': 'Layers',
   'Adicionar camada': 'Add layer',
@@ -355,6 +357,7 @@ function FrameThumbnail({ project, frame, previewSize = 36 }: { project: SpriteP
 function App() {
   const [project, setProject] = useState<SpriteProject>(() => createInitialProject())
   const [activeSymbol, setActiveSymbol] = useState('1')
+  const [brushColor, setBrushColor] = useState('#171717')
   const [tool, setTool] = useState<Tool>('pencil')
   const [zoom, setZoom] = useState(12)
   const [showGrid, setShowGrid] = useState(true)
@@ -425,13 +428,12 @@ function App() {
   const activeFrame = project.frames[activeFrameIndex] ?? project.frames[0]
   const activeLayer =
     activeFrame.layers.find((layer) => layer.id === activeLayerId) ?? activeFrame.layers[0]
-  const activeColor =
-    project.palette.find((entry) => entry.symbol === activeSymbol)?.color ?? '#171717'
-  const editablePaletteEntry = activeSymbol === '.'
-    ? project.palette.find((entry) => entry.symbol !== '.' && entry.color)
-    : project.palette.find((entry) => entry.symbol === activeSymbol && entry.color)
-  const pickerColor = editablePaletteEntry?.color ?? activeColor
+  const activeColor = brushColor
+  const pickerColor = brushColor
   const pickerHsv = colorToHsv(pickerColor)
+  const selectedPaletteEntry = project.palette.find((entry) =>
+    entry.symbol === activeSymbol && entry.color?.toUpperCase() === brushColor,
+  )
   const t = (text: string) => translateUi(text, uiLanguage)
   const customizedAiPrompt = SFT_AI_PROMPT.replace(
     '{{SPRITE_DESCRIPTION}}',
@@ -441,6 +443,11 @@ function App() {
   const appStyle: CSSProperties & { '--text-scale': string } = {
     '--text-scale': (appliedUiTextSize / 13).toFixed(2),
   }
+
+  useEffect(() => {
+    const selectedColor = project.palette.find((entry) => entry.symbol === activeSymbol)?.color
+    if (selectedColor) setBrushColor(selectedColor.toUpperCase())
+  }, [activeSymbol, project.palette])
 
   useEffect(() => {
     function updateTextSizeLimit() {
@@ -905,7 +912,39 @@ function App() {
   function selectPaletteEntry(symbol: string) {
     setActiveSymbol(symbol)
     const color = project.palette.find((entry) => entry.symbol === symbol)?.color
-    if (color) rememberColor(color)
+    if (color) {
+      setBrushColor(color.toUpperCase())
+      rememberColor(color)
+    }
+  }
+
+  function chooseBrushColor(color: string, remember = true) {
+    const normalized = color.toUpperCase()
+    setBrushColor(normalized)
+    const matchingEntry = project.palette.find((entry) => entry.color?.toUpperCase() === normalized)
+    if (matchingEntry) setActiveSymbol(matchingEntry.symbol)
+    if (remember) rememberColor(normalized)
+  }
+
+  function ensurePaintSymbol(color: string): string | null {
+    const normalized = color.toUpperCase()
+    const existing = project.palette.find((entry) => entry.color?.toUpperCase() === normalized)
+    if (existing) {
+      setActiveSymbol(existing.symbol)
+      return existing.symbol
+    }
+    const symbols = Array.from({ length: 94 }, (_, index) => String.fromCharCode(index + 33))
+      .filter((symbol) => symbol !== '#' && symbol !== '=' && symbol !== '.')
+    const availableSymbol = symbols.find((symbol) => !project.palette.some((entry) => entry.symbol === symbol))
+    if (!availableSymbol) {
+      window.alert('A paleta já contém todas as cores que o formato SFT aceita.')
+      return null
+    }
+    const entry = { symbol: availableSymbol, color: normalized }
+    setProject((current) => ({ ...current, palette: [...current.palette, entry] }))
+    setActiveSymbol(availableSymbol)
+    rememberColor(normalized)
+    return availableSymbol
   }
 
   function beginColorChange() {
@@ -923,12 +962,11 @@ function App() {
 
   function updateActivePaletteColor(color: string, saveSnapshot = true) {
     const normalizedColor = color.toUpperCase()
-    const targetEntry = activeSymbol === '.'
-      ? project.palette.find((entry) => entry.symbol !== '.' && entry.color)
-      : project.palette.find((entry) => entry.symbol === activeSymbol && entry.color)
+    const targetEntry = project.palette.find((entry) => entry.symbol === activeSymbol && entry.color)
     if (!targetEntry) return
 
     setActiveSymbol(targetEntry.symbol)
+    setBrushColor(normalizedColor)
     if (targetEntry.color?.toUpperCase() !== normalizedColor) {
       if (saveSnapshot) pushHistory(project)
       else colorChangeMadeRef.current = true
@@ -942,8 +980,7 @@ function App() {
     rememberColor(normalizedColor)
   }
 
-  function updateColorFromWheel(event: ReactPointerEvent<HTMLDivElement>, saveSnapshot = true) {
-    if (!editablePaletteEntry) return
+  function updateColorFromWheel(event: ReactPointerEvent<HTMLDivElement>, remember = true) {
     const rect = event.currentTarget.getBoundingClientRect()
     if (rect.width <= 0 || rect.height <= 0) return
     const centerX = rect.width / 2
@@ -953,11 +990,10 @@ function App() {
     const radius = Math.min(rect.width, rect.height) / 2
     const saturation = Math.min(1, Math.hypot(offsetX, offsetY) / radius)
     const hue = (Math.atan2(offsetY, offsetX) * 180 / Math.PI + 90 + 360) % 360
-    updateActivePaletteColor(hsvToColor(hue, saturation, pickerHsv.value), saveSnapshot)
+    chooseBrushColor(hsvToColor(hue, saturation, pickerHsv.value), remember)
   }
 
   function handleColorWheelKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (!editablePaletteEntry) return
     const hueDelta = event.key === 'ArrowRight' || event.key === 'ArrowUp'
       ? 5
       : event.key === 'ArrowLeft' || event.key === 'ArrowDown'
@@ -965,7 +1001,7 @@ function App() {
         : 0
     if (hueDelta === 0) return
     event.preventDefault()
-    updateActivePaletteColor(hsvToColor(
+    chooseBrushColor(hsvToColor(
       (pickerHsv.hue + hueDelta + 360) % 360,
       pickerHsv.saturation,
       pickerHsv.value,
@@ -973,9 +1009,7 @@ function App() {
   }
 
   function handleColorWheelPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!editablePaletteEntry) return
     colorWheelDraggingRef.current = true
-    beginColorChange()
     event.currentTarget.setPointerCapture(event.pointerId)
     updateColorFromWheel(event, false)
   }
@@ -986,7 +1020,7 @@ function App() {
 
   function handleColorWheelPointerUp() {
     colorWheelDraggingRef.current = false
-    finishColorChange()
+    rememberColor(brushColor)
   }
 
   function getPosition(event: ReactPointerEvent<HTMLCanvasElement>) {
@@ -1133,6 +1167,12 @@ function App() {
       return
     }
 
+    const paintSymbol = tool === 'eraser' ? '.' : ensurePaintSymbol(brushColor)
+    if (paintSymbol === null) {
+      drawingRef.current = false
+      return
+    }
+
     const base = cloneProject(project)
     if (tool === 'line' || tool === 'rect' || tool === 'rectFill') {
       shapeStartRef.current = position
@@ -1143,10 +1183,10 @@ function App() {
     pushHistory(base)
     if (tool === 'pencil' || tool === 'eraser') {
       const next = cloneGrid(activeLayer.pixels)
-      next[position.y][position.x] = tool === 'eraser' ? '.' : activeSymbol
+      next[position.y][position.x] = paintSymbol
       updateActiveGrid(next)
     } else if (tool === 'fill') {
-      updateActiveGrid(floodFill(activeLayer.pixels, position.x, position.y, activeSymbol))
+      updateActiveGrid(floodFill(activeLayer.pixels, position.x, position.y, paintSymbol))
     }
   }
 
@@ -1700,13 +1740,13 @@ function App() {
             <div
               className="color-wheel"
               role="slider"
-              tabIndex={editablePaletteEntry ? 0 : -1}
+              tabIndex={0}
               aria-label={t('Roda de cores')}
               aria-valuemin={0}
               aria-valuemax={359}
               aria-valuenow={Math.round(pickerHsv.hue)}
               aria-valuetext={pickerColor}
-              aria-disabled={!editablePaletteEntry}
+              aria-disabled={false}
               onKeyDown={handleColorWheelKeyDown}
               onPointerDown={handleColorWheelPointerDown}
               onPointerMove={handleColorWheelPointerMove}
@@ -1726,8 +1766,7 @@ function App() {
                 type="color"
                 aria-label={t('Escolher cor')}
                 value={pickerColor.toLowerCase()}
-                disabled={!editablePaletteEntry}
-                onChange={(event) => updateActivePaletteColor(event.target.value)}
+                onChange={(event) => chooseBrushColor(event.target.value)}
               />
               <output>{pickerColor}</output>
             </div>
@@ -1739,17 +1778,12 @@ function App() {
                 min="0"
                 max="100"
                 value={Math.round(pickerHsv.value * 100)}
-                disabled={!editablePaletteEntry}
-                onPointerDown={beginColorChange}
-                onPointerUp={finishColorChange}
-                onPointerCancel={finishColorChange}
-                onChange={(event) => updateActivePaletteColor(
+                onChange={(event) => chooseBrushColor(
                   hsvToColor(
                     pickerHsv.hue,
                     pickerHsv.saturation,
                     Number(event.target.value) / 100,
                   ),
-                  !colorChangeBaseRef.current,
                 )}
               />
             </label>
@@ -1764,7 +1798,7 @@ function App() {
                     style={{ backgroundColor: color }}
                     aria-label={`${t('Usar cor')} ${color}`}
                     title={color}
-                    onClick={() => updateActivePaletteColor(color)}
+                    onClick={() => chooseBrushColor(color)}
                   />
                 ))}
               </div>
@@ -1798,7 +1832,7 @@ function App() {
           <div className="toolbar">
             <span className="muted">{t('Cor ativa:')}</span>
             <span className="active-chip" style={{ background: activeColor }} />
-            <strong>{activeSymbol}</strong>
+            <strong>{selectedPaletteEntry?.symbol ?? (activeSymbol === '.' ? '·' : '')}</strong>
             <div className="spacer" />
             <button onClick={exportPng} className="active"><Icon name="download" />{t('Exportar PNG')}</button>
           </div>
@@ -1850,7 +1884,7 @@ function App() {
               {project.palette.map((entry) => (
                 <button
                   type="button"
-                  className={`swatch ${entry.symbol === activeSymbol ? 'selected' : ''}`}
+                  className={`swatch ${entry.symbol === activeSymbol && (entry.symbol === '.' || entry.color?.toUpperCase() === brushColor) ? 'selected' : ''}`}
                   key={entry.symbol}
                   onClick={() => selectPaletteEntry(entry.symbol)}
                   title={entry.color ?? t('Transparente')}
@@ -1867,6 +1901,19 @@ function App() {
                 </button>
               ))}
             </div>
+            <label className="palette-color-edit">
+              <span>{t('Editar cor de todos os pixels do símbolo selecionado')}</span>
+              <input
+                type="color"
+                aria-label={t('Editar cor da paleta')}
+                value={(selectedPaletteEntry?.color ?? brushColor).toLowerCase()}
+                disabled={!selectedPaletteEntry}
+                onPointerDown={beginColorChange}
+                onPointerUp={finishColorChange}
+                onPointerCancel={finishColorChange}
+                onChange={(event) => updateActivePaletteColor(event.target.value, !colorChangeBaseRef.current)}
+              />
+            </label>
           </div>
           <div className="panel">
             <div className="row layer-heading">
