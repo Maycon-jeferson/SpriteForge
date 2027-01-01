@@ -701,6 +701,15 @@ input[type="checkbox"] { accent-color: var(--accent-strong); }
 }
 
 .help-dialog { width: min(820px, 100%); max-height: min(88vh, 860px); }
+.spritesheet-import-dialog { width: min(920px, 100%); max-height: min(90vh, 900px); }
+.spritesheet-grid-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 16px; }
+.spritesheet-grid-fields .settings-field { min-width: 0; margin: 4px 0; font-size: calc(12px * var(--text-scale)); }
+.spritesheet-grid-fields input[type="number"] { width: 82px; min-height: 32px; padding: 5px 7px; }
+.spritesheet-preview-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0; font-size: calc(12px * var(--text-scale)); }
+.spritesheet-preview { display: flex; max-height: 48vh; align-items: center; justify-content: center; overflow: auto; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background-color: #252734; background-image: linear-gradient(45deg, #3a3d4d 25%, transparent 25%), linear-gradient(-45deg, #3a3d4d 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #3a3d4d 75%), linear-gradient(-45deg, transparent 75%, #3a3d4d 75%); background-position: 0 0, 0 8px, 8px -8px, -8px 0; background-size: 16px 16px; }
+.spritesheet-preview canvas { display: block; max-width: 100%; max-height: 44vh; image-rendering: pixelated; }
+.spritesheet-import-actions { flex-wrap: wrap; justify-content: space-between; margin-top: 12px; }
+.spritesheet-import-actions > .row { justify-content: flex-end; }
 .project-dialog-heading { align-items: flex-start; justify-content: space-between; }
 .project-dialog-heading h2 { margin: 0; font-size: calc(18px * var(--text-scale)); }
 .project-dialog-heading p { margin: 4px 0 12px; font-size: calc(12px * var(--text-scale)); }
@@ -732,6 +741,11 @@ input[type="checkbox"] { accent-color: var(--accent-strong); }
   .workspace { grid-template-columns: 190px minmax(0, 1fr) 270px; gap: 8px; padding: 8px; }
   .timeline { margin-right: 8px; margin-left: 8px; }
   .project-indicator strong { max-width: 180px; }
+}
+@media (max-width: 700px) {
+  .spritesheet-grid-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .spritesheet-grid-fields .settings-field { align-items: flex-start; flex-direction: column; gap: 5px; }
+  .spritesheet-grid-fields input[type="number"] { width: 100%; }
 }
 
 @media (min-width: 1101px) and (min-height: 761px) {
