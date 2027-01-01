@@ -1,11 +1,13 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  createProjectId,
   deleteProject,
   getProject,
   getRecovery,
   listProjects,
   saveProject,
+  saveProjectByTitle,
   saveRecovery,
   validateStoredProject,
 } from './indexedDb'
@@ -31,6 +33,26 @@ describe('IndexedDB project storage', () => {
 
     await deleteProject('project-1')
     expect(await listProjects()).toHaveLength(0)
+  })
+
+  it('creates a new record when the title changes and updates it when the title is reused', async () => {
+    const original = createInitialProject('Imagem original')
+    const originalId = await saveProjectByTitle(createProjectId(), original)
+
+    const renamed = { ...original, name: 'Imagem renomeada' }
+    const renamedId = await saveProjectByTitle(originalId, renamed)
+
+    expect(renamedId).not.toBe(originalId)
+    expect(await listProjects()).toHaveLength(2)
+    expect((await getProject(originalId))?.project.name).toBe('Imagem original')
+    expect((await getProject(renamedId))?.project.name).toBe('Imagem renomeada')
+
+    const updated = { ...renamed, fps: 12 }
+    const updatedId = await saveProjectByTitle(renamedId, updated)
+
+    expect(updatedId).toBe(renamedId)
+    expect(await listProjects()).toHaveLength(2)
+    expect((await getProject(renamedId))?.project.fps).toBe(12)
   })
 
   it('persists recovery snapshots separately', async () => {

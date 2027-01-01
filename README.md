@@ -21,6 +21,22 @@ npm run preview
 
 `npm run build` gera a versão de produção em `dist/`; `npm run preview` serve esse build localmente.
 
+## Aplicativo desktop offline (Windows)
+
+O aplicativo desktop usa Tauri para empacotar a interface web e executá-la numa janela nativa do
+Windows. Os recursos da interface são locais, e os projetos continuam sendo armazenados no
+navegador/WebView da máquina, sem conta ou backend.
+
+O instalador NSIS inclui o instalador offline do WebView2. Assim, ele pode ser instalado sem
+internet mesmo quando o WebView2 não estiver presente; esse componente aumenta o arquivo para
+cerca de 287 MiB nesta primeira versão. Em versões futuras do Windows, o WebView2 pode já vir
+incluído no sistema.
+
+Para desenvolver no desktop, instale Rust com MSVC e o Visual Studio Build Tools com a carga de
+trabalho C++. Use `npm run desktop:dev` para abrir o aplicativo e `npm run desktop:build` para gerar
+o instalador em `src-tauri/target/release/bundle/nsis/`. Os scripts npm, a configuração Tauri e o
+projeto Rust ficam em `package.json` e `src-tauri/`.
+
 ## Estrutura
 
 - `src/core/sprite`: modelo versionado do projeto.
