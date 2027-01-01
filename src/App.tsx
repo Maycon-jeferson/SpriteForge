@@ -25,6 +25,7 @@ import {
   sftSourceForInterpretation,
   type SftParseError,
 } from './core/sft/format'
+import { convertRgbaToSftProject } from './core/sft/imageConversion'
 import { createFrameCanvas, createSpritesheet, downloadCanvas } from './core/export/png'
 import {
   createProjectId,
@@ -188,6 +189,7 @@ const ENGLISH_UI: Record<string, string> = {
   'Copiar': 'Copy',
   'Exportar .SFT': 'Export .SFT',
   'Importar .SFT': 'Import .SFT',
+  'Imagem para SFT': 'Image to SFT',
   'Todos os PNG': 'All PNGs',
   'Spritesheet H': 'Spritesheet H',
   'Spritesheet V': 'Spritesheet V',
@@ -237,6 +239,7 @@ const ENGLISH_UI: Record<string, string> = {
   '“.” representa transparência; a paleta associa símbolos a cores; frames e camadas são declarados com #FRAME e #LAYER.': '“.” represents transparency; the palette maps symbols to colors; frames and layers use #FRAME and #LAYER.',
   'FPS': 'FPS',
   'Formato válido': 'Valid format',
+  'Imagem convertida para SFT': 'Image converted to SFT',
   'Exemplo disponível no placeholder': 'Example available in the placeholder',
   'Texto válido; visual atualizado': 'Valid text; preview updated',
   'Carregando armazenamento local…': 'Loading local storage…',
@@ -408,6 +411,7 @@ function App() {
     startOffset: { x: number; y: number }
   } | null>(null)
   const sftFileInputRef = useRef<HTMLInputElement>(null)
+  const imageFileInputRef = useRef<HTMLInputElement>(null)
   const lineGutterRef = useRef<HTMLDivElement>(null)
   const drawingRef = useRef(false)
   const shapeStartRef = useRef<{ x: number; y: number } | null>(null)
@@ -1511,6 +1515,10 @@ function App() {
     sftFileInputRef.current?.click()
   }
 
+  function openImageFilePicker() {
+    imageFileInputRef.current?.click()
+  }
+
   function copyText() {
     void navigator.clipboard?.writeText(textCode)
   }
@@ -1569,6 +1577,50 @@ function App() {
       setTextStatus(`Arquivo importado: ${result.project.width} × ${result.project.height}`)
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Não foi possível ler o arquivo.')
+    }
+  }
+
+  async function importImageFile(file: File) {
+    if (!file.type.startsWith('image/')) {
+      window.alert('Selecione um arquivo de imagem compatível.')
+      return
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      window.alert('A imagem excede o limite de 20 MB.')
+      return
+    }
+
+    let bitmap: ImageBitmap | undefined
+    try {
+      bitmap = await createImageBitmap(file)
+      if (bitmap.width < 1 || bitmap.height < 1 || bitmap.width * bitmap.height > 100_000_000) {
+        throw new Error('A imagem tem dimensões grandes demais para converter com segurança.')
+      }
+      const scale = Math.min(1, MAX_DIMENSION / Math.max(bitmap.width, bitmap.height))
+      const width = Math.max(1, Math.round(bitmap.width * scale))
+      const height = Math.max(1, Math.round(bitmap.height * scale))
+      const imageCanvas = document.createElement('canvas')
+      imageCanvas.width = width
+      imageCanvas.height = height
+      const context = imageCanvas.getContext('2d', { willReadFrequently: true })
+      if (!context) throw new Error('Não foi possível preparar a imagem para conversão.')
+      context.imageSmoothingEnabled = true
+      context.drawImage(bitmap, 0, 0, width, height)
+      const imageData = context.getImageData(0, 0, width, height)
+      const name = file.name.replace(/\.[^.]+$/, '').trim().slice(0, 80) || 'Imagem importada'
+      const converted = convertRgbaToSftProject(imageData.data, width, height, name)
+
+      await saveCurrentProject()
+      setSelection(null)
+      activateProject(converted, createProjectId())
+      setTextErrors([])
+      setTextStatus('Imagem convertida para SFT')
+      setSaveStatus('Imagem convertida para SFT; salvando localmente…')
+      setShowProjectManager(false)
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Não foi possível converter a imagem para SFT.')
+    } finally {
+      bitmap?.close()
     }
   }
 
@@ -1932,6 +1984,20 @@ function App() {
                 onChange={(event) => {
                   const file = event.target.files?.[0]
                   if (file) void importSftFile(file)
+                  event.target.value = ''
+                }}
+              />
+              <button type="button" onClick={openImageFilePicker} disabled={!storageReady} title="PNG, JPEG, WebP, GIF e outros formatos de imagem">
+                <Icon name="import" size={14} />{t('Imagem para SFT')}
+              </button>
+              <input
+                ref={imageFileInputRef}
+                className="hidden-file-input"
+                type="file"
+                accept="image/*"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (file) void importImageFile(file)
                   event.target.value = ''
                 }}
               />
