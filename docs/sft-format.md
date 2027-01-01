@@ -61,4 +61,9 @@ Texto inválido não substitui o último desenho válido.
 - Alterações visuais são serializadas de volta para SFT.
 - Pressione **Interpretar** com o editor vazio para carregar e aplicar o exemplo integrado.
 - Use **Importar .SFT** para selecionar um arquivo local.
+- Use **Imagem para SFT** para importar imagens PNG, JPEG, WebP e outros formatos aceitos pelo
+  navegador. Antes de converter, a prévia permite ajustar largura/altura dos frames, margens e
+  espaçamento, e mostra a grade resultante. Faixas totalmente transparentes podem preencher esses
+  valores automaticamente; confirme para converter as células em uma única sequência de animação,
+  em ordem de leitura. JPEG e imagens sem separadores transparentes exigem ajuste manual da grade.
 - A exportação SFT preserva paleta, dimensões, FPS, frames, camadas, visibilidade e bloqueio.

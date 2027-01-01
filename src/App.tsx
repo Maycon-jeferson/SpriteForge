@@ -25,7 +25,11 @@ import {
   sftSourceForInterpretation,
   type SftParseError,
 } from './core/sft/format'
-import { convertRgbaToSftProject } from './core/sft/imageConversion'
+import {
+  convertRgbaToSftRegions,
+  detectSpriteSheetFrames,
+  type FrameRegion,
+} from './core/sft/imageConversion'
 import { createFrameCanvas, createSpritesheet, downloadCanvas } from './core/export/png'
 import {
   createProjectId,
@@ -44,6 +48,60 @@ type UiLanguage = 'pt-BR' | 'en'
 type UiTheme = 'dark' | 'light'
 type NavigationMode = 'hand' | 'zoom' | null
 type IconName = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rectangle' | 'settings' | 'help' | 'folder' | 'save' | 'add' | 'download' | 'undo' | 'redo' | 'flip-h' | 'flip-v' | 'trash' | 'eye' | 'eye-off' | 'play' | 'pause' | 'move' | 'close' | 'duplicate' | 'rename' | 'lock' | 'unlock' | 'up' | 'down' | 'copy' | 'import' | 'layers' | 'grid' | 'star'
+
+interface PendingImageImport {
+  rgba: Uint8ClampedArray
+  width: number
+  height: number
+  name: string
+}
+
+interface SpriteSheetGrid {
+  frameWidth: number
+  frameHeight: number
+  gapX: number
+  gapY: number
+  offsetX: number
+  offsetY: number
+}
+
+function frameRegionsFromGrid(
+  width: number,
+  height: number,
+  grid: SpriteSheetGrid,
+): FrameRegion[] {
+  const { frameWidth, frameHeight, gapX, gapY, offsetX, offsetY } = grid
+  const { columns, rows } = spriteSheetGridSize(width, height, grid)
+  if (columns < 1 || rows < 1) return []
+  return Array.from({ length: rows }, (_, row) =>
+    Array.from({ length: columns }, (_, column) => ({
+      x: offsetX + column * (frameWidth + gapX),
+      y: offsetY + row * (frameHeight + gapY),
+      width: frameWidth,
+      height: frameHeight,
+    })),
+  ).flat()
+}
+
+function spriteSheetGridSize(width: number, height: number, grid: SpriteSheetGrid) {
+  const { frameWidth, frameHeight, gapX, gapY, offsetX, offsetY } = grid
+  if (
+    frameWidth < 1 ||
+    frameHeight < 1 ||
+    gapX < 0 ||
+    gapY < 0 ||
+    offsetX < 0 ||
+    offsetY < 0 ||
+    offsetX + frameWidth > width ||
+    offsetY + frameHeight > height
+  ) {
+    return { columns: 0, rows: 0 }
+  }
+  return {
+    columns: Math.floor((width - offsetX + gapX) / (frameWidth + gapX)),
+    rows: Math.floor((height - offsetY + gapY) / (frameHeight + gapY)),
+  }
+}
 
 const MAX_ZOOM = 64
 type Point = { x: number; y: number }
@@ -193,6 +251,22 @@ const ENGLISH_UI: Record<string, string> = {
   'Exportar .SFT': 'Export .SFT',
   'Importar .SFT': 'Import .SFT',
   'Imagem para SFT': 'Image to SFT',
+  'Importar spritesheet': 'Import spritesheet',
+  'Ajuste o tamanho dos frames e confira a grade antes de converter.': 'Adjust the frame size and check the grid before converting.',
+  'Largura do frame': 'Frame width',
+  'Altura do frame': 'Frame height',
+  'Espaçamento horizontal': 'Horizontal spacing',
+  'Espaçamento vertical': 'Vertical spacing',
+  'Margem esquerda': 'Left margin',
+  'Margem superior': 'Top margin',
+  'Prévia da spritesheet': 'Spritesheet preview',
+  'Frames na sequência': 'Frames in sequence',
+  'A grade precisa conter entre 1 e 500 frames.': 'The grid must contain between 1 and 500 frames.',
+  'Cancelar': 'Cancel',
+  'Converter para SFT': 'Convert to SFT',
+  'PNG, JPEG, WebP, GIF e outros formatos de imagem': 'PNG, JPEG, WebP, GIF, and other image formats',
+  'Imagem importada como 1 frame; separadores transparentes não detectados': 'Image imported as 1 frame; no transparent separators detected',
+  'Prévia e ajuste da grade de frames antes de converter': 'Preview and adjust the frame grid before converting',
   'Todos os PNG': 'All PNGs',
   'Spritesheet H': 'Spritesheet H',
   'Spritesheet V': 'Spritesheet V',
@@ -255,6 +329,13 @@ const ENGLISH_UI: Record<string, string> = {
 
 function translateUi(text: string, language: UiLanguage) {
   if (language === 'pt-BR') return text
+  if (
+    (text.startsWith('Spritesheet importada: ') || text.startsWith('Spritesheet convertida: ')) &&
+    text.endsWith(' frames em sequência')
+  ) {
+    const count = text.slice(text.indexOf(': ') + 2, -' frames em sequência'.length)
+    return `Spritesheet imported: ${count} frames in sequence`
+  }
   if (text.startsWith('Salvo localmente às ')) return `Saved locally at ${text.slice('Salvo localmente às '.length)}`
   if (text.startsWith('Armazenamento indisponível: ')) return `Local storage unavailable: ${text.slice('Armazenamento indisponível: '.length)}`
   if (text.startsWith('Falha ao salvar: ')) return `Save failed: ${text.slice('Falha ao salvar: '.length)}`
@@ -390,6 +471,8 @@ function App() {
   const [showProjectManager, setShowProjectManager] = useState(false)
   const [showHelpModal, setShowHelpModal] = useState(false)
   const [showSettingsModal, setShowSettingsModal] = useState(false)
+  const [pendingImageImport, setPendingImageImport] = useState<PendingImageImport | null>(null)
+  const [spriteSheetGrid, setSpriteSheetGrid] = useState<SpriteSheetGrid | null>(null)
   const [uiLanguage, setUiLanguage] = useState<UiLanguage>('pt-BR')
   const [uiTheme, setUiTheme] = useState<UiTheme>('dark')
   const [uiTextSize, setUiTextSize] = useState(13)
@@ -405,6 +488,7 @@ function App() {
   const textInitializedRef = useRef(false)
   const storageInitializedRef = useRef(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const spriteSheetPreviewRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const panOffsetRef = useRef(panOffset)
   const spacePressedRef = useRef(false)
@@ -444,6 +528,10 @@ function App() {
   const appStyle: CSSProperties & { '--text-scale': string } = {
     '--text-scale': (appliedUiTextSize / 13).toFixed(2),
   }
+  const pendingGridSize = pendingImageImport && spriteSheetGrid
+    ? spriteSheetGridSize(pendingImageImport.width, pendingImageImport.height, spriteSheetGrid)
+    : { columns: 0, rows: 0 }
+  const pendingFrameCount = pendingGridSize.columns * pendingGridSize.rows
 
   useEffect(() => {
     const selectedColor = project.palette.find((entry) => entry.symbol === activeSymbol)?.color
@@ -578,6 +666,33 @@ function App() {
       context.restore()
     }
   }, [project, zoom, showGrid, activeFrameIndex, showOnionSkin, selection])
+
+  useEffect(() => {
+    if (!pendingImageImport || !spriteSheetGrid) return
+    const canvas = spriteSheetPreviewRef.current
+    const context = canvas?.getContext('2d')
+    if (!canvas || !context) return
+
+    canvas.width = pendingImageImport.width
+    canvas.height = pendingImageImport.height
+    const preview = context.createImageData(pendingImageImport.width, pendingImageImport.height)
+    preview.data.set(pendingImageImport.rgba)
+    context.putImageData(preview, 0, 0)
+    context.strokeStyle = '#ff4d6d'
+    context.lineWidth = 1
+    let previewedFrames = 0
+    for (let row = 0; row < pendingGridSize.rows && previewedFrames < MAX_FRAMES; row += 1) {
+      for (let column = 0; column < pendingGridSize.columns && previewedFrames < MAX_FRAMES; column += 1) {
+        context.strokeRect(
+          spriteSheetGrid.offsetX + column * (spriteSheetGrid.frameWidth + spriteSheetGrid.gapX) + 0.5,
+          spriteSheetGrid.offsetY + row * (spriteSheetGrid.frameHeight + spriteSheetGrid.gapY) + 0.5,
+          spriteSheetGrid.frameWidth,
+          spriteSheetGrid.frameHeight,
+        )
+        previewedFrames += 1
+      }
+    }
+  }, [pendingImageImport, spriteSheetGrid, pendingGridSize.columns, pendingGridSize.rows])
 
   useEffect(() => {
     setSelection(null)
@@ -1617,7 +1732,7 @@ function App() {
     }
   }
 
-  async function importImageFile(file: File) {
+  async function prepareImageImport(file: File) {
     if (!file.type.startsWith('image/')) {
       window.alert('Selecione um arquivo de imagem compatível.')
       return
@@ -1645,19 +1760,78 @@ function App() {
       context.drawImage(bitmap, 0, 0, width, height)
       const imageData = context.getImageData(0, 0, width, height)
       const name = file.name.replace(/\.[^.]+$/, '').trim().slice(0, 80) || 'Imagem importada'
-      const converted = convertRgbaToSftProject(imageData.data, width, height, name)
-
-      await saveCurrentProject()
-      setSelection(null)
-      activateProject(converted, createProjectId())
-      setTextErrors([])
-      setTextStatus('Imagem convertida para SFT')
-      setSaveStatus('Imagem convertida para SFT')
-      setShowProjectManager(false)
+      const rgba = new Uint8ClampedArray(imageData.data)
+      const detectedRegions = detectSpriteSheetFrames(rgba, width, height)
+      const firstRegion = detectedRegions?.[0]
+      const detectedColumns = detectedRegions
+        ? [...new Set(detectedRegions.map((region) => region.x))].sort((a, b) => a - b)
+        : []
+      const detectedRows = detectedRegions
+        ? [...new Set(detectedRegions.map((region) => region.y))].sort((a, b) => a - b)
+        : []
+      setSpriteSheetGrid({
+        frameWidth: firstRegion?.width ?? width,
+        frameHeight: firstRegion?.height ?? height,
+        gapX: firstRegion && detectedColumns.length > 1
+          ? detectedColumns[1] - detectedColumns[0] - firstRegion.width
+          : 0,
+        gapY: firstRegion && detectedRows.length > 1
+          ? detectedRows[1] - detectedRows[0] - firstRegion.height
+          : 0,
+        offsetX: firstRegion?.x ?? 0,
+        offsetY: firstRegion?.y ?? 0,
+      })
+      setPendingImageImport({ rgba, width, height, name })
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Não foi possível converter a imagem para SFT.')
     } finally {
       bitmap?.close()
+    }
+  }
+
+  function updateSpriteSheetGrid(key: keyof SpriteSheetGrid, value: number) {
+    setSpriteSheetGrid((current) => current ? { ...current, [key]: value } : current)
+  }
+
+  function cancelImageImport() {
+    setPendingImageImport(null)
+    setSpriteSheetGrid(null)
+  }
+
+  async function confirmImageImport() {
+    if (!pendingImageImport || !spriteSheetGrid) return
+    const regions = frameRegionsFromGrid(
+      pendingImageImport.width,
+      pendingImageImport.height,
+      spriteSheetGrid,
+    )
+    if (regions.length === 0 || regions.length > MAX_FRAMES) {
+      window.alert(`A grade precisa conter entre 1 e ${MAX_FRAMES} frames.`)
+      return
+    }
+
+    try {
+      const { project: converted, detectedFrameCount } = convertRgbaToSftRegions(
+        pendingImageImport.rgba,
+        pendingImageImport.width,
+        pendingImageImport.height,
+        pendingImageImport.name,
+        regions,
+      )
+      await saveCurrentProject()
+      setSelection(null)
+      activateProject(converted, createProjectId())
+      setTextErrors([])
+      setTextStatus(detectedFrameCount > 1
+        ? `Spritesheet importada: ${detectedFrameCount} frames em sequência`
+        : 'Imagem convertida para SFT')
+      setSaveStatus(detectedFrameCount > 1
+        ? `Spritesheet convertida: ${detectedFrameCount} frames em sequência`
+        : 'Imagem convertida para SFT')
+      setShowProjectManager(false)
+      cancelImageImport()
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Não foi possível converter a imagem para SFT.')
     }
   }
 
@@ -2031,7 +2205,12 @@ function App() {
                   event.target.value = ''
                 }}
               />
-              <button type="button" onClick={openImageFilePicker} disabled={!storageReady} title="PNG, JPEG, WebP, GIF e outros formatos de imagem">
+              <button
+                type="button"
+                onClick={openImageFilePicker}
+                disabled={!storageReady}
+                title={`${t('PNG, JPEG, WebP, GIF e outros formatos de imagem')}. ${t('Prévia e ajuste da grade de frames antes de converter')}`}
+              >
                 <Icon name="import" size={14} />{t('Imagem para SFT')}
               </button>
               <input
@@ -2041,7 +2220,7 @@ function App() {
                 accept="image/*"
                 onChange={(event) => {
                   const file = event.target.files?.[0]
-                  if (file) void importImageFile(file)
+                  if (file) void prepareImageImport(file)
                   event.target.value = ''
                 }}
               />
@@ -2114,6 +2293,131 @@ function App() {
           <button type="button" onClick={() => reorderActiveFrame(Math.min(project.frames.length - 1, activeFrameIndex + 1))} disabled={activeFrameIndex === project.frames.length - 1}><Icon name="down" size={14} />{t('Mover')}</button>
         </div>
       </footer>
+      {pendingImageImport && spriteSheetGrid && (
+        <div className="modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) cancelImageImport()
+        }}>
+          <section className="project-dialog spritesheet-import-dialog" role="dialog" aria-modal="true" aria-labelledby="spritesheet-import-title">
+            <div className="row project-dialog-heading">
+              <div>
+                <h2 id="spritesheet-import-title">{t('Importar spritesheet')}</h2>
+                <p className="muted">{t('Ajuste o tamanho dos frames e confira a grade antes de converter.')}</p>
+              </div>
+              <button type="button" onClick={cancelImageImport} aria-label={t('Fechar')}><Icon name="close" /></button>
+            </div>
+            <div className="spritesheet-grid-fields">
+              <label className="settings-field">
+                <span>{t('Largura do frame')}</span>
+                <input
+                  type="number"
+                  aria-label={t('Largura do frame')}
+                  min="1"
+                  max={pendingImageImport.width}
+                  value={spriteSheetGrid.frameWidth}
+                  onChange={(event) => updateSpriteSheetGrid(
+                    'frameWidth',
+                    Math.min(pendingImageImport.width, Math.max(1, Number(event.target.value) || 1)),
+                  )}
+                />
+              </label>
+              <label className="settings-field">
+                <span>{t('Altura do frame')}</span>
+                <input
+                  type="number"
+                  aria-label={t('Altura do frame')}
+                  min="1"
+                  max={pendingImageImport.height}
+                  value={spriteSheetGrid.frameHeight}
+                  onChange={(event) => updateSpriteSheetGrid(
+                    'frameHeight',
+                    Math.min(pendingImageImport.height, Math.max(1, Number(event.target.value) || 1)),
+                  )}
+                />
+              </label>
+              <label className="settings-field">
+                <span>{t('Espaçamento horizontal')}</span>
+                <input
+                  type="number"
+                  aria-label={t('Espaçamento horizontal')}
+                  min="0"
+                  max={pendingImageImport.width - 1}
+                  value={spriteSheetGrid.gapX}
+                  onChange={(event) => updateSpriteSheetGrid(
+                    'gapX',
+                    Math.min(pendingImageImport.width - 1, Math.max(0, Number(event.target.value) || 0)),
+                  )}
+                />
+              </label>
+              <label className="settings-field">
+                <span>{t('Espaçamento vertical')}</span>
+                <input
+                  type="number"
+                  aria-label={t('Espaçamento vertical')}
+                  min="0"
+                  max={pendingImageImport.height - 1}
+                  value={spriteSheetGrid.gapY}
+                  onChange={(event) => updateSpriteSheetGrid(
+                    'gapY',
+                    Math.min(pendingImageImport.height - 1, Math.max(0, Number(event.target.value) || 0)),
+                  )}
+                />
+              </label>
+              <label className="settings-field">
+                <span>{t('Margem esquerda')}</span>
+                <input
+                  type="number"
+                  aria-label={t('Margem esquerda')}
+                  min="0"
+                  max={pendingImageImport.width - 1}
+                  value={spriteSheetGrid.offsetX}
+                  onChange={(event) => updateSpriteSheetGrid(
+                    'offsetX',
+                    Math.min(pendingImageImport.width - 1, Math.max(0, Number(event.target.value) || 0)),
+                  )}
+                />
+              </label>
+              <label className="settings-field">
+                <span>{t('Margem superior')}</span>
+                <input
+                  type="number"
+                  aria-label={t('Margem superior')}
+                  min="0"
+                  max={pendingImageImport.height - 1}
+                  value={spriteSheetGrid.offsetY}
+                  onChange={(event) => updateSpriteSheetGrid(
+                    'offsetY',
+                    Math.min(pendingImageImport.height - 1, Math.max(0, Number(event.target.value) || 0)),
+                  )}
+                />
+              </label>
+            </div>
+            <div className="spritesheet-preview-summary" aria-live="polite">
+              <strong>{pendingGridSize.columns} × {pendingGridSize.rows}</strong>
+              <span>{pendingFrameCount} {t('Frames na sequência')}</span>
+              {(pendingFrameCount === 0 || pendingFrameCount > MAX_FRAMES) && (
+                <span className="text-error">{t('A grade precisa conter entre 1 e 500 frames.')}</span>
+              )}
+            </div>
+            <div className="spritesheet-preview">
+              <canvas ref={spriteSheetPreviewRef} aria-label={t('Prévia da spritesheet')} />
+            </div>
+            <div className="row spritesheet-import-actions">
+              <span className="muted">{pendingImageImport.width} × {pendingImageImport.height} px · {pendingImageImport.name}</span>
+              <div className="row">
+                <button type="button" onClick={cancelImageImport}>{t('Cancelar')}</button>
+                <button
+                  type="button"
+                  className="active"
+                  disabled={pendingFrameCount < 1 || pendingFrameCount > MAX_FRAMES}
+                  onClick={() => void confirmImageImport()}
+                >
+                  {t('Converter para SFT')}
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
       {showSettingsModal && (
         <div className="modal-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setShowSettingsModal(false)

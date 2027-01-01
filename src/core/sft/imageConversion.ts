@@ -1,4 +1,17 @@
-import { createInitialProject, type PaletteEntry, type SpriteProject } from '../sprite/model'
+import {
+  createInitialProject,
+  MAX_FRAMES,
+  MAX_DIMENSION,
+  type PaletteEntry,
+  type SpriteProject,
+} from '../sprite/model'
+
+export interface FrameRegion {
+  x: number
+  y: number
+  width: number
+  height: number
+}
 
 interface ColorCount {
   r: number
@@ -54,6 +67,67 @@ function splitColorBoxes(colors: ColorCount[], maxColors: number): ColorCount[][
 
 function colorHex({ r, g, b }: ColorCount): string {
   return `#${[r, g, b].map((value) => Math.round(value).toString(16).padStart(2, '0')).join('').toUpperCase()}`
+}
+
+function occupiedRanges(length: number, isOccupied: (index: number) => boolean): Array<[number, number]> {
+  const ranges: Array<[number, number]> = []
+  let start = -1
+  for (let index = 0; index <= length; index += 1) {
+    if (index < length && isOccupied(index)) {
+      if (start < 0) start = index
+    } else if (start >= 0) {
+      ranges.push([start, index])
+      start = -1
+    }
+  }
+  return ranges
+}
+
+export function detectSpriteSheetFrames(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+): FrameRegion[] | null {
+  const columns = occupiedRanges(width, (x) => {
+    for (let y = 0; y < height; y += 1) {
+      if (rgba[(y * width + x) * 4 + 3] >= 128) return true
+    }
+    return false
+  })
+  const rows = occupiedRanges(height, (y) => {
+    for (let x = 0; x < width; x += 1) {
+      if (rgba[(y * width + x) * 4 + 3] >= 128) return true
+    }
+    return false
+  })
+
+  if (columns.length * rows.length < 2) return null
+  const frameWidth = columns[0][1] - columns[0][0]
+  const frameHeight = rows[0][1] - rows[0][0]
+  if (
+    columns.some(([start, end]) => end - start !== frameWidth) ||
+    rows.some(([start, end]) => end - start !== frameHeight) ||
+    columns.some(([start], index) =>
+      index > 0 && start - columns[index - 1][1] !== columns[1][0] - columns[0][1],
+    ) ||
+    rows.some(([start], index) =>
+      index > 0 && start - rows[index - 1][1] !== rows[1][0] - rows[0][1],
+    )
+  ) {
+    return null
+  }
+  if (columns.length * rows.length > MAX_FRAMES) {
+    return null
+  }
+
+  return rows.flatMap(([yStart, yEnd]) =>
+    columns.map(([xStart, xEnd]) => ({
+      x: xStart,
+      y: yStart,
+      width: xEnd - xStart,
+      height: yEnd - yStart,
+    })),
+  )
 }
 
 export function convertRgbaToSftProject(
@@ -121,4 +195,76 @@ export function convertRgbaToSftProject(
   project.frames[0].layers[0].pixels = pixels
   project.frames[0].layers[0].name = 'Imagem'
   return project
+}
+
+export function convertRgbaToSftSpriteSheet(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  name: string,
+): { project: SpriteProject; detectedFrameCount: number } {
+  const regions = detectSpriteSheetFrames(rgba, width, height)
+  if (!regions) {
+    return {
+      project: convertRgbaToSftProject(rgba, width, height, name),
+      detectedFrameCount: 1,
+    }
+  }
+
+  return convertRgbaToSftRegions(rgba, width, height, name, regions)
+}
+
+export function convertRgbaToSftRegions(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  name: string,
+  regions: FrameRegion[],
+): { project: SpriteProject; detectedFrameCount: number } {
+  if (regions.length === 0) throw new Error('A grade não contém nenhum frame.')
+  if (regions.length > MAX_FRAMES) {
+    throw new Error(`Uma animação pode conter no máximo ${MAX_FRAMES} frames.`)
+  }
+  const frameWidth = regions[0].width
+  const frameHeight = regions[0].height
+  if (
+    frameWidth < 1 ||
+    frameHeight < 1 ||
+    frameWidth > MAX_DIMENSION ||
+    frameHeight > MAX_DIMENSION
+  ) {
+    throw new Error('As dimensões dos frames devem estar entre 1 e 512 pixels.')
+  }
+  for (const region of regions) {
+    if (
+      !Number.isInteger(region.x) ||
+      !Number.isInteger(region.y) ||
+      !Number.isInteger(region.width) ||
+      !Number.isInteger(region.height) ||
+      region.x < 0 ||
+      region.y < 0 ||
+      region.width !== frameWidth ||
+      region.height !== frameHeight ||
+      region.x + region.width > width ||
+      region.y + region.height > height
+    ) {
+      throw new Error('A grade de frames tem dimensões ou posições inválidas.')
+    }
+  }
+
+  const converted = convertRgbaToSftProject(rgba, width, height, name)
+  const firstLayer = converted.frames[0].layers[0]
+  converted.width = frameWidth
+  converted.height = frameHeight
+  converted.frames = regions.map((region, index) => ({
+    id: `frame-${index + 1}`,
+    layers: [{
+      ...firstLayer,
+      id: `frame-${index + 1}-layer-1`,
+      pixels: firstLayer.pixels
+        .slice(region.y, region.y + region.height)
+        .map((row) => row.slice(region.x, region.x + region.width)),
+    }],
+  }))
+  return { project: converted, detectedFrameCount: regions.length }
 }

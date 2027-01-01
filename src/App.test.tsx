@@ -19,6 +19,12 @@ const canvasContext = {
   setLineDash: vi.fn(),
   save: vi.fn(),
   restore: vi.fn(),
+  drawImage: vi.fn(),
+  getImageData: vi.fn(),
+  createImageData: vi.fn((width: number, height: number) => ({
+    data: new Uint8ClampedArray(width * height * 4),
+  })),
+  putImageData: vi.fn(),
 }
 
 async function clearDatabase() {
@@ -39,6 +45,7 @@ beforeEach(async () => {
 afterEach(async () => {
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   await clearDatabase()
 })
 
@@ -231,6 +238,42 @@ XY.
 
     const dialog = screen.getByRole('dialog', { name: 'Imagens' })
     expect(within(dialog).getByText('Ainda não há imagens salvas.')).toBeTruthy()
+  })
+
+  it('previews and adjusts sprite-sheet cells before importing animation frames', async () => {
+    const rgba = new Uint8ClampedArray(5 * 2 * 4)
+    for (let y = 0; y < 2; y += 1) {
+      for (const x of [0, 1]) rgba.set([255, 0, 0, 255], (y * 5 + x) * 4)
+      for (const x of [3, 4]) rgba.set([0, 0, 255, 255], (y * 5 + x) * 4)
+    }
+    vi.spyOn(canvasContext, 'getImageData').mockReturnValue({ data: rgba } as ImageData)
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({
+      width: 5,
+      height: 2,
+      close: vi.fn(),
+    }))
+
+    const { container } = render(<App />)
+    await screen.findByText('Novo projeto')
+    const imageInput = container.querySelector<HTMLInputElement>('input[type="file"][accept="image/*"]')
+    expect(imageInput).not.toBeNull()
+    fireEvent.change(imageInput!, {
+      target: { files: [new File(['sheet'], 'walk.png', { type: 'image/png' })] },
+    })
+
+    const dialog = await screen.findByRole('dialog', { name: 'Importar spritesheet' })
+    expect(within(dialog).getByLabelText('Prévia da spritesheet')).toBeTruthy()
+    expect((within(dialog).getByLabelText('Largura do frame') as HTMLInputElement).value).toBe('2')
+    expect(screen.queryByRole('button', { name: 'Frame 2' })).toBeNull()
+
+    fireEvent.change(within(dialog).getByLabelText('Largura do frame'), { target: { value: '1' } })
+    fireEvent.change(within(dialog).getByLabelText('Altura do frame'), { target: { value: '1' } })
+    expect(within(dialog).getByText('6 Frames na sequência')).toBeTruthy()
+    await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Converter para SFT' }))
+    expect(await screen.findByRole('button', { name: 'Frame 6' })).toBeTruthy()
+    await waitFor(() => expect(container.querySelector('.status')?.textContent).toBe(
+      'Spritesheet convertida: 6 frames em sequência',
+    ))
   })
 
   it('keeps the previous image when the title changes and updates the renamed image later', async () => {
