@@ -171,6 +171,26 @@ export async function saveProject(id: string, project: SpriteProject): Promise<v
   }
 }
 
+export async function saveProjectByTitle(id: string, project: SpriteProject): Promise<string> {
+  const safeProject = validateStoredProject(project)
+  const database = await openDatabase()
+  try {
+    const transaction = database.transaction(PROJECTS_STORE, 'readwrite')
+    const store = transaction.objectStore(PROJECTS_STORE)
+    const records = await requestResult(store.getAll()) as StoredProject[]
+    const current = records.find((record) => record.id === id)
+    const targetId = current?.project.name === safeProject.name
+      ? id
+      : createProjectId()
+
+    store.put({ id: targetId, project: safeProject, updatedAt: Date.now() })
+    await transactionDone(transaction)
+    return targetId
+  } finally {
+    database.close()
+  }
+}
+
 export async function deleteProject(id: string): Promise<void> {
   const database = await openDatabase()
   try {

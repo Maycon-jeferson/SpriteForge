@@ -34,6 +34,7 @@ import {
   getRecovery,
   listProjects,
   saveProject,
+  saveProjectByTitle,
   saveRecovery,
   type StoredProject,
 } from './core/storage/indexedDb'
@@ -247,7 +248,7 @@ const ENGLISH_UI: Record<string, string> = {
   'Carregando armazenamento local…': 'Loading local storage…',
   'Alterações recuperadas do armazenamento local': 'Recovered changes from local storage',
   'Projeto local aberto': 'Local project opened',
-  'Novo projeto; salvamento automático ativo': 'New project; autosave is on',
+  'Novo projeto': 'New project',
   'Salvando…': 'Saving…',
   'Falha ao iniciar armazenamento local.': 'Could not initialize local storage.',
 }
@@ -486,7 +487,7 @@ function App() {
           setSaveStatus('Projeto local aberto')
         } else {
           setProjectId(createProjectId())
-          setSaveStatus('Novo projeto; salvamento automático ativo')
+          setSaveStatus('Novo projeto')
         }
         storageInitializedRef.current = true
         setStorageReady(true)
@@ -503,25 +504,6 @@ function App() {
       cancelled = true
     }
   }, [])
-
-  useEffect(() => {
-    if (!storageReady || !storageInitializedRef.current || !projectId) return
-    setSaveStatus('Salvando…')
-    const timer = window.setTimeout(() => {
-      void (async () => {
-        try {
-          await saveProject(projectId, project)
-          await saveRecovery(projectId, project)
-          const projects = await listProjects()
-          setStoredProjects(projects)
-          setSaveStatus(`Salvo localmente às ${new Date().toLocaleTimeString()}`)
-        } catch (error) {
-          setSaveStatus(error instanceof Error ? `Falha ao salvar: ${error.message}` : 'Falha ao salvar projeto local.')
-        }
-      })()
-    }, 500)
-    return () => window.clearTimeout(timer)
-  }, [project, projectId, storageReady])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -788,9 +770,8 @@ function App() {
 
   async function saveCurrentProject() {
     if (!storageReady) throw new Error('O armazenamento local ainda está iniciando.')
-    const id = projectId ?? createProjectId()
-    if (!projectId) setProjectId(id)
-    await saveProject(id, project)
+    const id = await saveProjectByTitle(projectId ?? createProjectId(), project)
+    if (id !== projectId) setProjectId(id)
     await saveRecovery(id, project)
     setStoredProjects(await listProjects())
     setSaveStatus(`Salvo localmente às ${new Date().toLocaleTimeString()}`)
@@ -807,7 +788,7 @@ function App() {
     const next = createInitialProject()
     const id = createProjectId()
     activateProject(next, id)
-    setSaveStatus('Novo projeto; salvamento automático ativo')
+    setSaveStatus('Novo projeto')
     setShowProjectManager(false)
   }
 
@@ -823,11 +804,27 @@ function App() {
     }
   }
 
-  function renameCurrentProject() {
+  async function renameCurrentProject() {
     const name = projectNameDraft.trim()
     setIsEditingProjectName(false)
     if (!name || name === project.name) return
-    setProject((current) => ({ ...current, name }))
+    try {
+      if (!storageReady) throw new Error('O armazenamento local ainda está iniciando.')
+      const id = projectId ?? createProjectId()
+      const renamedProject = { ...project, name }
+
+      await saveProject(id, project)
+      await saveRecovery(id, project)
+      const renamedId = await saveProjectByTitle(id, renamedProject)
+
+      setProject(renamedProject)
+      setProjectId(renamedId)
+      await saveRecovery(renamedId, renamedProject)
+      setStoredProjects(await listProjects())
+      setSaveStatus(`Título atualizado; salvo às ${new Date().toLocaleTimeString()}`)
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Não foi possível renomear a imagem.')
+    }
   }
 
   function beginProjectNameEdit() {
@@ -1655,7 +1652,7 @@ function App() {
       activateProject(converted, createProjectId())
       setTextErrors([])
       setTextStatus('Imagem convertida para SFT')
-      setSaveStatus('Imagem convertida para SFT; salvando localmente…')
+      setSaveStatus('Imagem convertida para SFT')
       setShowProjectManager(false)
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Não foi possível converter a imagem para SFT.')

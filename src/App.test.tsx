@@ -205,9 +205,11 @@ XY.
     expect(screen.getByRole('button', { name: 'Frame 3' })).toBeTruthy()
   })
 
-  it('autosaves the current image and lists it in the image gallery', async () => {
+  it('saves the current image only when requested and lists it in the image gallery', async () => {
     const user = userEvent.setup()
     render(<App />)
+    expect(await screen.findByText('Novo projeto')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(await screen.findByText(/Salvo localmente às/)).toBeTruthy()
 
     await user.click(screen.getByRole('button', { name: 'Imagens' }))
@@ -216,6 +218,57 @@ XY.
     expect(dialog).toBeTruthy()
     expect(within(dialog).getByText('Imagem sem título')).toBeTruthy()
     expect(dialog.querySelector('.image-gallery-grid .frame-thumbnail')).toBeTruthy()
+  })
+
+  it('does not autosave when SFT text is interpreted', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    expect(await screen.findByText('Novo projeto')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Interpretar' }))
+    await screen.findByRole('button', { name: 'Frame 3' })
+    await user.click(screen.getByRole('button', { name: 'Imagens' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Imagens' })
+    expect(within(dialog).getByText('Ainda não há imagens salvas.')).toBeTruthy()
+  })
+
+  it('keeps the previous image when the title changes and updates the renamed image later', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    expect(await screen.findByText('Novo projeto')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Imagem sem título' }))
+    const nameInput = screen.getByRole('textbox', { name: 'Nome da imagem' })
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Sprite azul')
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => expect(screen.getByText('Sprite azul')).toBeTruthy())
+    await user.click(screen.getByRole('button', { name: 'Imagens' }))
+    const dialog = screen.getByRole('dialog', { name: 'Imagens' })
+    await waitFor(() => {
+      expect(within(dialog).getByText('Imagem sem título')).toBeTruthy()
+      expect(within(dialog).getByText('Sprite azul')).toBeTruthy()
+      expect(dialog.querySelectorAll('.image-card')).toHaveLength(2)
+    })
+
+    await user.click(within(dialog).getByRole('button', { name: 'Fechar' }))
+    await user.click(screen.getByRole('button', { name: 'Sprite azul' }))
+    const renamedInput = screen.getByRole('textbox', { name: 'Nome da imagem' })
+    await user.clear(renamedInput)
+    await user.type(renamedInput, 'Sprite azul v2')
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => expect(screen.getByText('Sprite azul v2')).toBeTruthy())
+    await user.click(screen.getByRole('button', { name: 'Imagens' }))
+    const updatedDialog = screen.getByRole('dialog', { name: 'Imagens' })
+    await waitFor(() => {
+      expect(updatedDialog.querySelectorAll('.image-card')).toHaveLength(3)
+      expect(within(updatedDialog).getByText('Imagem sem título')).toBeTruthy()
+      expect(within(updatedDialog).getByText('Sprite azul')).toBeTruthy()
+      expect(within(updatedDialog).getByText('Sprite azul v2')).toBeTruthy()
+    })
   })
 
   it('opens the SFT help modal with a usable AI prompt', async () => {
