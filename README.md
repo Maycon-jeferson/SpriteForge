@@ -1,108 +1,93 @@
 # SpriteForge
 
-Editor local-first de pixel art com Canvas, camadas, animação, edição textual SFT e exportação.
-Construído em React, TypeScript e Vite; os projetos permanecem no navegador e não exigem conta
-ou backend.
+SpriteForge é um editor local-first de pixel art para criar sprites em camadas e animações. Edite
+visualmente ou no formato textual SFT, salve projetos no dispositivo e exporte imagens sem precisar
+de conta ou backend.
 
-## Executar
+## Tech Stack
+
+- React 19 e TypeScript 5.9
+- Vite 7
+- Vitest e Testing Library
+- Tauri 2 e Rust para o aplicativo desktop opcional
+
+## Arquitetura e estrutura
+
+- `src/App.tsx`: interface e orquestração do editor.
+- `src/core/animation`: operações de frames e animações.
+- `src/core/export`: renderização e exportação de PNG e spritesheets.
+- `src/core/layers`: operações de camadas.
+- `src/core/sft`: parsing, validação, serialização e conversão de imagens SFT.
+- `src/core/sprite`: modelo do projeto e operações de desenho.
+- `src/core/storage`: persistência local com IndexedDB.
+- `src/*.test.tsx` e `src/core/**/*.test.ts`: testes próximos ao código correspondente.
+- `public/icons`: ícones da interface.
+- `src-tauri`: configuração e código Rust do aplicativo desktop.
+- `docs`: documentação da arquitetura e do formato SFT.
+- `examples`: projetos de exemplo.
+
+## Como rodar localmente
+
+Requisitos: Node.js e npm.
 
 ```bash
+git clone https://github.com/Maycon-jeferson/SpriteForge.git
+cd SpriteForge
 npm install
 npm run dev
 ```
 
-## Validar
+O Vite informa no terminal o endereço local para abrir no navegador. Não é necessário configurar
+um arquivo `.env`: o projeto não depende de variáveis de ambiente para executar localmente.
+
+### Aplicativo desktop no Windows
+
+Além de Node.js e npm, instale Rust com suporte a MSVC e Visual Studio Build Tools com a carga de
+trabalho de desenvolvimento para desktop com C++. Em seguida, na raiz do projeto:
 
 ```bash
-npm test
-npm run build
-npm run preview
+npm install
+npm run desktop:dev
 ```
 
-`npm run build` gera a versão de produção em `dist/`; `npm run preview` serve esse build localmente.
+Para gerar o instalador:
 
-## Aplicativo desktop offline (Windows)
+```bash
+npm run desktop:build
+```
 
-O aplicativo desktop usa Tauri para empacotar a interface web e executá-la numa janela nativa do
-Windows. Os recursos da interface são locais, e os projetos continuam sendo armazenados no
-navegador/WebView da máquina, sem conta ou backend.
+O instalador NSIS é gerado em `src-tauri/target/release/bundle/nsis/`. Ele inclui o instalador
+offline do WebView2 e tem aproximadamente 287 MiB nesta versão.
 
-O instalador NSIS inclui o instalador offline do WebView2. Assim, ele pode ser instalado sem
-internet mesmo quando o WebView2 não estiver presente; esse componente aumenta o arquivo para
-cerca de 287 MiB nesta primeira versão. Em versões futuras do Windows, o WebView2 pode já vir
-incluído no sistema.
+## Scripts disponíveis
 
-Para desenvolver no desktop, instale Rust com MSVC e o Visual Studio Build Tools com a carga de
-trabalho C++. Use `npm run desktop:dev` para abrir o aplicativo e `npm run desktop:build` para gerar
-o instalador em `src-tauri/target/release/bundle/nsis/`. Os scripts npm, a configuração Tauri e o
-projeto Rust ficam em `package.json` e `src-tauri/`.
+| Comando | Descrição |
+| --- | --- |
+| `npm run dev` | Inicia o servidor de desenvolvimento web do Vite. |
+| `npm run build` | Executa a verificação TypeScript e gera o build web em `dist/`. |
+| `npm run preview` | Serve localmente o build web já gerado. |
+| `npm test` | Executa os testes uma vez com Vitest. |
+| `npm run desktop:dev` | Inicia o aplicativo desktop Tauri em modo de desenvolvimento. |
+| `npm run desktop:build` | Gera o pacote desktop de produção. |
+| `npm run tauri -- <comando>` | Encaminha um comando diretamente para a CLI do Tauri. |
 
-## Estrutura
+Não há script de lint configurado no `package.json`.
 
-- `src/core/sprite`: modelo versionado do projeto.
-- `src/core/sft`: parser, validação e serialização do SFT.
-- `src/core/storage`: IndexedDB e validação de dados persistidos.
-- `src/core/export`: geração de PNG e spritesheets.
-- `src/App.tsx`: shell visual da aplicação.
-- `src/styles.css`: tema e layout responsivo.
-- `docs/architecture.md`: arquitetura e critérios das etapas.
-- `docs/sft-format.md`: especificação e guia do SFT.
-- `examples/animated-character.sft`: sprite animado de exemplo.
-- `spriteforge.html`: protótipo legado preservado durante a migração.
+## Funcionalidades
 
-## Etapa 2 — Editor visual
+- Desenho em Canvas com lápis, borracha, preenchimento, conta-gotas, linha, retângulo e espelhamento.
+- Zoom, grade, desfazer/refazer e exportação PNG com transparência.
+- Camadas com criação, duplicação, reordenação, visibilidade e bloqueio.
+- Animação com múltiplos frames, reprodução por FPS e visualização opcional do frame anterior.
+- Edição textual SFT com validação e sincronização com o editor visual.
+- Importação e exportação de projetos SFT, PNGs por frame e spritesheets horizontais ou verticais.
+- Salvamento local em IndexedDB e recuperação do último snapshot.
 
-A versão atual inclui Canvas de alta precisão, zoom, grade, lápis, borracha, preenchimento,
-conta-gotas, linha, retângulo, retângulo preenchido, espelhamento, limpar, redimensionar,
-desfazer/refazer e exportação PNG com transparência.
-Para navegar no Canvas, arraste com Espaço ou botão do meio, use Ctrl+roda para ampliar sob
-o cursor, H para mão, Z para zoom, Alt+clique para reduzir, +/- para ajustar o zoom e Ctrl+0
-para enquadrar o sprite.
+Os projetos e snapshots permanecem no navegador ou WebView do dispositivo. O SFT é validado como
+formato declarativo; conteúdo importado não é executado.
 
-## Etapa 3 — Sistema de camadas
+## Documentação adicional
 
-O frame atual permite criar, duplicar, renomear, excluir, selecionar, mostrar, ocultar,
-bloquear e alterar a ordem das camadas. A composição respeita a ordem visual e o desenho
-alvo é sempre a camada ativa.
-
-## Etapa 4 — Animação e timeline
-
-A aplicação permite adicionar, duplicar, excluir, selecionar e reordenar frames. Cada frame
-mantém suas próprias camadas. A reprodução respeita o FPS configurado e a ordem da timeline.
-O frame anterior pode ser exibido como fantasma opcional sobre o Canvas, sem ser incluído no desenho ou exportação.
-
-## Etapa 5 — Linguagem textual SFT
-
-O projeto pode ser editado no formato SFT em um painel textual dedicado. O parser valida
-versão, dimensões, paleta, frames, camadas e mapas de pixels, com erros indicando a linha.
-Texto válido atualiza o visual após debounce; texto inválido preserva o último projeto válido.
-O painel também mostra a contagem de linhas e marcadores numerados sincronizados com a rolagem,
-para o texto atual ou o exemplo placeholder.
-O editor tem altura fixa e rolagem interna para não alterar o layout da página.
-
-## Etapa 6 — Importação e exportação
-
-O aplicativo exporta o frame atual, todos os frames em PNG separados e spritesheets horizontais
-ou verticais com transparência. Projetos completos podem ser importados e exportados como SFT,
-com limite de 4 MB e validação antes da substituição do projeto atual.
-
-## Etapa 7 — Persistência local
-
-Projetos e snapshots de recuperação são armazenados no IndexedDB. O autosave é indicado na
-barra superior; o painel Projetos permite criar, abrir, renomear, duplicar, excluir e salvar
-projetos. No início, o SpriteForge restaura o último snapshot salvo automaticamente.
-
-## Etapa 8 — Qualidade e segurança
-
-Testes unitários e de integração cobrem o editor, SFT, camadas, frames, armazenamento e
-exportação. A entrada SFT tem limite de tamanho, número limitado de erros reportados, validação
-de símbolos/versões e não executa conteúdo importado. PNGs e spritesheets têm limite de área.
-
-## Etapa 9 — Finalização
-
-O guia SFT e o sprite de exemplo acompanham o projeto. Execute `npm test` e `npm run build`
-antes de distribuir; o build pode ser conferido localmente com `npm run preview`.
-A barra de ferramentas mostra ícones com rótulos acessíveis; Configurações permite ajustar
-o tamanho do texto de 12 a 32 px, alternar entre temas escuro e claro e escolher português
-ou inglês. Em telas menores, o tamanho aplicado é limitado para manter os controles visíveis;
-o limite atual aparece nas configurações. A timeline apresenta miniaturas dos frames em uma faixa visual.
+- [Arquitetura e decisões técnicas](docs/architecture.md)
+- [Formato e guia SFT](docs/sft-format.md)
+- [Exemplo de sprite animado](examples/animated-character.sft)

@@ -1,19 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import type {
-  CSSProperties,
-  PointerEvent as ReactPointerEvent,
-} from 'react'
+import type { CSSProperties } from 'react'
 import {
-  assertDimensions,
-  cloneGrid,
   createInitialProject,
   MAX_DIMENSION,
   MAX_LAYERS,
-  createBlankGrid,
-  type PixelGrid,
   type SpriteProject,
 } from './core/sprite/model'
-import { drawLine, drawRectangle, floodFill, flipGrid } from './core/sprite/drawing'
 import { addLayer, createLayer, duplicateLayer, moveLayer, removeLayer } from './core/layers/operations'
 import { addFrame, createFrame, duplicateFrame, moveFrame, removeFrame } from './core/animation/operations'
 import { MAX_FRAMES } from './core/sprite/model'
@@ -25,11 +17,6 @@ import {
   sftSourceForInterpretation,
   type SftParseError,
 } from './core/sft/format'
-import {
-  convertRgbaToSftRegions,
-  detectSpriteSheetFrames,
-  type FrameRegion,
-} from './core/sft/imageConversion'
 import { createFrameCanvas, createSpritesheet, downloadCanvas } from './core/export/png'
 import {
   createProjectId,
@@ -42,149 +29,24 @@ import {
   saveRecovery,
   type StoredProject,
 } from './core/storage/indexedDb'
-
-type Tool = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'rectFill' | 'select'
-type UiLanguage = 'pt-BR' | 'en'
-type UiTheme = 'dark' | 'light'
-type NavigationMode = 'hand' | 'zoom' | null
-type IconName = 'pencil' | 'eraser' | 'fill' | 'eyedropper' | 'line' | 'rectangle' | 'settings' | 'help' | 'folder' | 'save' | 'add' | 'download' | 'undo' | 'redo' | 'flip-h' | 'flip-v' | 'trash' | 'eye' | 'eye-off' | 'play' | 'pause' | 'move' | 'close' | 'duplicate' | 'rename' | 'lock' | 'unlock' | 'up' | 'down' | 'copy' | 'import' | 'layers' | 'grid' | 'star'
-
-interface PendingImageImport {
-  rgba: Uint8ClampedArray
-  width: number
-  height: number
-  name: string
-}
-
-interface SpriteSheetGrid {
-  frameWidth: number
-  frameHeight: number
-  gapX: number
-  gapY: number
-  offsetX: number
-  offsetY: number
-}
-
-function frameRegionsFromGrid(
-  width: number,
-  height: number,
-  grid: SpriteSheetGrid,
-): FrameRegion[] {
-  const { frameWidth, frameHeight, gapX, gapY, offsetX, offsetY } = grid
-  const { columns, rows } = spriteSheetGridSize(width, height, grid)
-  if (columns < 1 || rows < 1) return []
-  return Array.from({ length: rows }, (_, row) =>
-    Array.from({ length: columns }, (_, column) => ({
-      x: offsetX + column * (frameWidth + gapX),
-      y: offsetY + row * (frameHeight + gapY),
-      width: frameWidth,
-      height: frameHeight,
-    })),
-  ).flat()
-}
-
-function spriteSheetGridSize(width: number, height: number, grid: SpriteSheetGrid) {
-  const { frameWidth, frameHeight, gapX, gapY, offsetX, offsetY } = grid
-  if (
-    frameWidth < 1 ||
-    frameHeight < 1 ||
-    gapX < 0 ||
-    gapY < 0 ||
-    offsetX < 0 ||
-    offsetY < 0 ||
-    offsetX + frameWidth > width ||
-    offsetY + frameHeight > height
-  ) {
-    return { columns: 0, rows: 0 }
-  }
-  return {
-    columns: Math.floor((width - offsetX + gapX) / (frameWidth + gapX)),
-    rows: Math.floor((height - offsetY + gapY) / (frameHeight + gapY)),
-  }
-}
-
-const MAX_ZOOM = 64
-type Point = { x: number; y: number }
-type SelectionRect = { x: number; y: number; width: number; height: number }
-type SelectionGesture =
-  | { mode: 'create'; start: Point; clearOnClick: boolean; moved: boolean }
-  | {
-      mode: 'move'
-      start: Point
-      selection: SelectionRect
-      baseGrid: PixelGrid
-      baseProject: SpriteProject
-      delta: Point
-    }
-
-function selectionFromPoints(start: Point, end: Point): SelectionRect {
-  const x = Math.min(start.x, end.x)
-  const y = Math.min(start.y, end.y)
-  return {
-    x,
-    y,
-    width: Math.abs(end.x - start.x) + 1,
-    height: Math.abs(end.y - start.y) + 1,
-  }
-}
-
-function moveSelectionPixels(grid: PixelGrid, selection: SelectionRect, delta: Point): PixelGrid {
-  const result = cloneGrid(grid)
-  for (let y = selection.y; y < selection.y + selection.height; y += 1) {
-    for (let x = selection.x; x < selection.x + selection.width; x += 1) {
-      result[y][x] = '.'
-    }
-  }
-  for (let y = 0; y < selection.height; y += 1) {
-    for (let x = 0; x < selection.width; x += 1) {
-      result[selection.y + delta.y + y][selection.x + delta.x + x] =
-        grid[selection.y + y][selection.x + x]
-    }
-  }
-  return result
-}
-
-function colorToHsv(color: string) {
-  const red = Number.parseInt(color.slice(1, 3), 16) / 255
-  const green = Number.parseInt(color.slice(3, 5), 16) / 255
-  const blue = Number.parseInt(color.slice(5, 7), 16) / 255
-  const maximum = Math.max(red, green, blue)
-  const minimum = Math.min(red, green, blue)
-  const delta = maximum - minimum
-  let hue = 0
-  if (delta !== 0) {
-    if (maximum === red) hue = ((green - blue) / delta) % 6
-    else if (maximum === green) hue = (blue - red) / delta + 2
-    else hue = (red - green) / delta + 4
-    hue *= 60
-    if (hue < 0) hue += 360
-  }
-  return {
-    hue,
-    saturation: maximum === 0 ? 0 : delta / maximum,
-    value: maximum,
-  }
-}
-
-function hsvToColor(hue: number, saturation: number, value: number) {
-  const chroma = value * saturation
-  const secondary = chroma * (1 - Math.abs((hue / 60) % 2 - 1))
-  const offset = value - chroma
-  const [red, green, blue] =
-    hue < 60 ? [chroma, secondary, 0]
-      : hue < 120 ? [secondary, chroma, 0]
-        : hue < 180 ? [0, chroma, secondary]
-          : hue < 240 ? [0, secondary, chroma]
-            : hue < 300 ? [secondary, 0, chroma]
-              : [chroma, 0, secondary]
-  return `#${[red, green, blue]
-    .map((channel) => Math.round((channel + offset) * 255).toString(16).padStart(2, '0'))
-    .join('')}`.toUpperCase()
-}
-
-function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
-  return <img className="ui-icon" src={`/icons/${name}.png`} width={size} height={size} aria-hidden="true" draggable={false} />
-}
+import Icon, { type IconName } from './components/Icon'
+import FrameThumbnail from './components/FrameThumbnail'
+import HelpDialog from './components/HelpDialog'
+import ProjectGalleryDialog from './components/ProjectGalleryDialog'
+import SettingsDialog from './components/SettingsDialog'
+import SpriteSheetImportDialog from './components/SpriteSheetImportDialog'
+import { hsvToColor } from './app/color'
+import { cloneProject, normalizeDefaultImageName } from './app/projectHelpers'
+import { MAX_ZOOM } from './app/canvasConstants'
+import type {
+  Tool,
+  UiLanguage,
+  UiTheme,
+} from './app/types'
+import { useImageImport } from './hooks/useImageImport'
+import { useCanvasEditor } from './hooks/useCanvasEditor'
+import { usePaletteEditor } from './hooks/usePaletteEditor'
+import { useProjectHistory } from './hooks/useProjectHistory'
 
 const ENGLISH_UI: Record<string, string> = {
   'Como usar': 'Help',
@@ -390,77 +252,33 @@ X=#000000
 ANTES DE RESPONDER, confira silenciosamente: dimensões, quantidade exata de linhas e caracteres em cada mapa, símbolos existentes na paleta, diretivas sem repetição e todos os #ENDLAYER presentes.
 Responda SOMENTE com o conteúdo textual do arquivo SFT completo, começando por #SPRITEFORGE 2. Não gere nem anexe uma imagem. Não use Markdown, cercas de código, explicações, títulos nem reticências. Substitua todos os campos entre colchetes pelos requisitos reais e nunca deixe placeholders no resultado.`
 
-function cloneProject(project: SpriteProject): SpriteProject {
-  return JSON.parse(JSON.stringify(project)) as SpriteProject
-}
-
-function normalizeDefaultImageName(project: SpriteProject): SpriteProject {
-  return project.name === 'Projeto sem título' ? { ...project, name: 'Imagem sem título' } : project
-}
-
-function FrameThumbnail({ project, frame, previewSize = 36 }: { project: SpriteProject; frame: SpriteProject['frames'][number]; previewSize?: number }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-
-    const scale = Math.min(1, previewSize / Math.max(project.width, project.height))
-    const previewWidth = Math.max(1, Math.round(project.width * scale))
-    const previewHeight = Math.max(1, Math.round(project.height * scale))
-    canvas.width = previewWidth
-    canvas.height = previewHeight
-
-    const context = canvas.getContext('2d')
-    if (!context) return
-    context.clearRect(0, 0, previewWidth, previewHeight)
-
-    const palette = new Map(project.palette.map(({ symbol, color }) => [symbol, color]))
-    for (let y = 0; y < previewHeight; y += 1) {
-      const sourceY = Math.min(project.height - 1, Math.floor((y + 0.5) * project.height / previewHeight))
-      for (let x = 0; x < previewWidth; x += 1) {
-        const sourceX = Math.min(project.width - 1, Math.floor((x + 0.5) * project.width / previewWidth))
-        for (const layer of frame.layers) {
-          if (!layer.visible) continue
-          const symbol = layer.pixels[sourceY]?.[sourceX] ?? '.'
-          const color = palette.get(symbol)
-          if (color) {
-            context.fillStyle = color
-            context.fillRect(x, y, 1, 1)
-          }
-        }
-      }
-    }
-  }, [frame, previewSize, project.height, project.palette, project.width])
-
-  return <canvas ref={canvasRef} className="frame-thumbnail" aria-hidden="true" />
-}
-
 function App() {
   const [project, setProject] = useState<SpriteProject>(() => createInitialProject())
-  const [activeSymbol, setActiveSymbol] = useState('1')
-  const [brushColor, setBrushColor] = useState('#171717')
-  const [tool, setTool] = useState<Tool>('pencil')
-  const [zoom, setZoom] = useState(12)
-  const [showGrid, setShowGrid] = useState(true)
-  const [selection, setSelection] = useState<SelectionRect | null>(null)
-  const [recentColors, setRecentColors] = useState<string[]>(() => {
-    const initialColor = project.palette.find((entry) => entry.symbol === '1')?.color
-    return initialColor ? [initialColor] : []
-  })
-  const [past, setPast] = useState<SpriteProject[]>([])
-  const [future, setFuture] = useState<SpriteProject[]>([])
-  const [coords, setCoords] = useState<{ x: number; y: number } | null>(null)
+  const { past, future, pushHistory, undo, redo, clearHistory } = useProjectHistory(project, setProject)
+  const {
+    activeSymbol,
+    setActiveSymbol,
+    brushColor,
+    recentColors,
+    pickerHsv,
+    selectedPaletteEntry,
+    selectPaletteEntry,
+    chooseBrushColor,
+    ensurePaintSymbol,
+    beginColorChange,
+    finishColorChange,
+    updateActivePaletteColor,
+    handleColorWheelKeyDown,
+    handleColorWheelPointerDown,
+    handleColorWheelPointerMove,
+    handleColorWheelPointerUp,
+  } = usePaletteEditor({ project, setProject, pushHistory })
   const [documentWidth, setDocumentWidth] = useState(project.width)
   const [documentHeight, setDocumentHeight] = useState(project.height)
   const [activeLayerId, setActiveLayerId] = useState('layer-1')
   const [activeFrameIndex, setActiveFrameIndex] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [showOnionSkin, setShowOnionSkin] = useState(true)
-  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 })
-  const [navigationMode, setNavigationMode] = useState<NavigationMode>(null)
-  const [spacePressed, setSpacePressed] = useState(false)
-  const [isPanning, setIsPanning] = useState(false)
   const [textCode, setTextCode] = useState('')
   const [textErrors, setTextErrors] = useState<SftParseError[]>([])
   const [textStatus, setTextStatus] = useState('Formato válido')
@@ -471,8 +289,6 @@ function App() {
   const [showProjectManager, setShowProjectManager] = useState(false)
   const [showHelpModal, setShowHelpModal] = useState(false)
   const [showSettingsModal, setShowSettingsModal] = useState(false)
-  const [pendingImageImport, setPendingImageImport] = useState<PendingImageImport | null>(null)
-  const [spriteSheetGrid, setSpriteSheetGrid] = useState<SpriteSheetGrid | null>(null)
   const [uiLanguage, setUiLanguage] = useState<UiLanguage>('pt-BR')
   const [uiTheme, setUiTheme] = useState<UiTheme>('dark')
   const [uiTextSize, setUiTextSize] = useState(13)
@@ -487,38 +303,57 @@ function App() {
   const textFromVisualRef = useRef(false)
   const textInitializedRef = useRef(false)
   const storageInitializedRef = useRef(false)
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const spriteSheetPreviewRef = useRef<HTMLCanvasElement>(null)
-  const stageRef = useRef<HTMLDivElement>(null)
-  const panOffsetRef = useRef(panOffset)
-  const spacePressedRef = useRef(false)
-  const panGestureRef = useRef<{
-    pointerId: number
-    startX: number
-    startY: number
-    startOffset: { x: number; y: number }
-  } | null>(null)
   const sftFileInputRef = useRef<HTMLInputElement>(null)
   const imageFileInputRef = useRef<HTMLInputElement>(null)
   const lineGutterRef = useRef<HTMLDivElement>(null)
-  const drawingRef = useRef(false)
-  const shapeStartRef = useRef<{ x: number; y: number } | null>(null)
-  const shapeBaseRef = useRef<SpriteProject | null>(null)
-  const selectionGestureRef = useRef<SelectionGesture | null>(null)
-  const colorWheelDraggingRef = useRef(false)
-  const colorChangeBaseRef = useRef<SpriteProject | null>(null)
-  const colorChangeMadeRef = useRef(false)
-  const strokeMovedRef = useRef(false)
 
   const activeFrame = project.frames[activeFrameIndex] ?? project.frames[0]
   const activeLayer =
     activeFrame.layers.find((layer) => layer.id === activeLayerId) ?? activeFrame.layers[0]
-  const activeColor = brushColor
+  const {
+    tool,
+    setTool,
+    zoom,
+    setZoom,
+    showGrid,
+    setShowGrid,
+    selection,
+    setSelection,
+    coords,
+    panOffset,
+    navigationMode,
+    setNavigationMode,
+    spacePressed,
+    isPanning,
+    canvasRef,
+    stageRef,
+    handleStagePointerDown,
+    handleStagePointerMove,
+    handleStagePointerUp,
+    handlePointerDown,
+    handlePointerMove,
+    handlePointerUp,
+    handleCanvasPointerLeave,
+    deleteSelection,
+    clearCanvas,
+    flip,
+    resizeDocument,
+  } = useCanvasEditor({
+    project,
+    setProject,
+    activeLayer,
+    activeLayerId,
+    activeFrameIndex,
+    showOnionSkin,
+    setActiveSymbol,
+    activeSymbol,
+    brushColor,
+    ensurePaintSymbol,
+    pushHistory,
+    undo,
+    redo,
+  })
   const pickerColor = brushColor
-  const pickerHsv = colorToHsv(pickerColor)
-  const selectedPaletteEntry = project.palette.find((entry) =>
-    entry.symbol === activeSymbol && entry.color?.toUpperCase() === brushColor,
-  )
   const t = (text: string) => translateUi(text, uiLanguage)
   const customizedAiPrompt = SFT_AI_PROMPT.replace(
     '{{SPRITE_DESCRIPTION}}',
@@ -528,15 +363,22 @@ function App() {
   const appStyle: CSSProperties & { '--text-scale': string } = {
     '--text-scale': (appliedUiTextSize / 13).toFixed(2),
   }
-  const pendingGridSize = pendingImageImport && spriteSheetGrid
-    ? spriteSheetGridSize(pendingImageImport.width, pendingImageImport.height, spriteSheetGrid)
-    : { columns: 0, rows: 0 }
-  const pendingFrameCount = pendingGridSize.columns * pendingGridSize.rows
-
-  useEffect(() => {
-    const selectedColor = project.palette.find((entry) => entry.symbol === activeSymbol)?.color
-    if (selectedColor) setBrushColor(selectedColor.toUpperCase())
-  }, [activeSymbol, project.palette])
+  const imageImport = useImageImport({
+    onImport: async (convertedProject, detectedFrameCount) => {
+      await saveCurrentProject()
+      setSelection(null)
+      activateProject(convertedProject, createProjectId())
+      setTextErrors([])
+      setTextStatus(detectedFrameCount > 1
+        ? `Spritesheet importada: ${detectedFrameCount} frames em sequência`
+        : 'Imagem convertida para SFT')
+      setSaveStatus(detectedFrameCount > 1
+        ? `Spritesheet convertida: ${detectedFrameCount} frames em sequência`
+        : 'Imagem convertida para SFT')
+      setShowProjectManager(false)
+    },
+    onError: (message) => window.alert(message),
+  })
 
   useEffect(() => {
     function updateTextSizeLimit() {
@@ -592,111 +434,6 @@ function App() {
       cancelled = true
     }
   }, [])
-
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    canvas.width = project.width * zoom
-    canvas.height = project.height * zoom
-    const context = canvas.getContext('2d')
-    if (!context) return
-
-    context.imageSmoothingEnabled = false
-    context.clearRect(0, 0, canvas.width, canvas.height)
-
-    if (showOnionSkin && activeFrameIndex > 0) {
-      const previousFrame = project.frames[activeFrameIndex - 1]
-      context.save()
-      context.globalAlpha = 0.28
-      for (const layer of previousFrame.layers) {
-        if (!layer.visible) continue
-        for (let y = 0; y < project.height; y += 1) {
-          for (let x = 0; x < project.width; x += 1) {
-            const symbol = layer.pixels[y]?.[x] ?? '.'
-            const color = project.palette.find((entry) => entry.symbol === symbol)?.color
-            if (color) {
-              context.fillStyle = color
-              context.fillRect(x * zoom, y * zoom, zoom, zoom)
-            }
-          }
-        }
-      }
-      context.restore()
-    }
-
-    for (const layer of activeFrame.layers) {
-      if (!layer.visible) continue
-      for (let y = 0; y < project.height; y += 1) {
-        for (let x = 0; x < project.width; x += 1) {
-          const symbol = layer.pixels[y]?.[x] ?? '.'
-          const color = project.palette.find((entry) => entry.symbol === symbol)?.color
-          if (color) {
-            context.fillStyle = color
-            context.fillRect(x * zoom, y * zoom, zoom, zoom)
-          }
-        }
-      }
-    }
-
-    if (showGrid && zoom >= 7) {
-      context.beginPath()
-      context.strokeStyle = 'rgba(120,135,155,.28)'
-      context.lineWidth = 1
-      for (let x = 0; x <= project.width; x += 1) {
-        context.moveTo(x * zoom + 0.5, 0)
-        context.lineTo(x * zoom + 0.5, canvas.height)
-      }
-      for (let y = 0; y <= project.height; y += 1) {
-        context.moveTo(0, y * zoom + 0.5)
-        context.lineTo(canvas.width, y * zoom + 0.5)
-      }
-      context.stroke()
-    }
-    if (selection) {
-      context.save()
-      context.strokeStyle = '#ffffff'
-      context.lineWidth = 1
-      context.setLineDash([4, 3])
-      context.strokeRect(
-        selection.x * zoom + 0.5,
-        selection.y * zoom + 0.5,
-        selection.width * zoom,
-        selection.height * zoom,
-      )
-      context.restore()
-    }
-  }, [project, zoom, showGrid, activeFrameIndex, showOnionSkin, selection])
-
-  useEffect(() => {
-    if (!pendingImageImport || !spriteSheetGrid) return
-    const canvas = spriteSheetPreviewRef.current
-    const context = canvas?.getContext('2d')
-    if (!canvas || !context) return
-
-    canvas.width = pendingImageImport.width
-    canvas.height = pendingImageImport.height
-    const preview = context.createImageData(pendingImageImport.width, pendingImageImport.height)
-    preview.data.set(pendingImageImport.rgba)
-    context.putImageData(preview, 0, 0)
-    context.strokeStyle = '#ff4d6d'
-    context.lineWidth = 1
-    let previewedFrames = 0
-    for (let row = 0; row < pendingGridSize.rows && previewedFrames < MAX_FRAMES; row += 1) {
-      for (let column = 0; column < pendingGridSize.columns && previewedFrames < MAX_FRAMES; column += 1) {
-        context.strokeRect(
-          spriteSheetGrid.offsetX + column * (spriteSheetGrid.frameWidth + spriteSheetGrid.gapX) + 0.5,
-          spriteSheetGrid.offsetY + row * (spriteSheetGrid.frameHeight + spriteSheetGrid.gapY) + 0.5,
-          spriteSheetGrid.frameWidth,
-          spriteSheetGrid.frameHeight,
-        )
-        previewedFrames += 1
-      }
-    }
-  }, [pendingImageImport, spriteSheetGrid, pendingGridSize.columns, pendingGridSize.rows])
-
-  useEffect(() => {
-    setSelection(null)
-  }, [project.width, project.height, activeFrameIndex, activeLayerId])
 
   useEffect(() => {
     if (!playing) {
@@ -755,118 +492,6 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [textCode])
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.target instanceof HTMLElement &&
-        (event.target.isContentEditable ||
-          event.target.closest('textarea, select, input:not([type="range"])'))
-      ) return
-      if (event.code === 'Space') {
-        if (
-          event.target instanceof HTMLElement &&
-          event.target.closest('button, a, [role="button"], input[type="range"]')
-        ) return
-        event.preventDefault()
-        spacePressedRef.current = true
-        setSpacePressed(true)
-        return
-      }
-
-      const key = event.key.toLowerCase()
-      const modifierPressed = event.ctrlKey || event.metaKey
-      if (modifierPressed && key === '0') {
-        event.preventDefault()
-        fitCanvas()
-      } else if (modifierPressed && key === 'z') {
-        event.preventDefault()
-        if (event.shiftKey) redo()
-        else undo()
-      } else if (modifierPressed && key === 'y') {
-        event.preventDefault()
-        redo()
-      } else if (modifierPressed && (key === '+' || key === '=' || key === '-')) {
-        event.preventDefault()
-        adjustZoom(key === '-' ? -1 : 1)
-      } else if (key === 'h') {
-        event.preventDefault()
-        setNavigationMode('hand')
-      } else if (key === 'z') {
-        event.preventDefault()
-        setNavigationMode('zoom')
-      } else if (key === 'escape') {
-        setNavigationMode(null)
-      } else {
-        const shortcuts: Record<string, Tool> = {
-          b: 'pencil',
-          e: 'eraser',
-          g: 'fill',
-          i: 'eyedropper',
-          l: 'line',
-          r: 'rect',
-          s: 'select',
-        }
-        const nextTool = shortcuts[key]
-        if (nextTool) {
-          setTool(nextTool)
-          setSelection(null)
-          setNavigationMode(null)
-      } else if ((key === 'delete' || key === 'backspace') && selection) {
-          event.preventDefault()
-          deleteSelection()
-        } else if (
-          event.key === '+' ||
-          event.key === '=' ||
-          event.code === 'NumpadAdd' ||
-          event.key === '-' ||
-          event.code === 'NumpadSubtract'
-        ) {
-          event.preventDefault()
-          adjustZoom(event.key === '-' || event.code === 'NumpadSubtract' ? -1 : 1)
-        }
-      }
-    }
-    const handleKeyUp = (event: KeyboardEvent) => {
-      if (event.code === 'Space') {
-        spacePressedRef.current = false
-        setSpacePressed(false)
-      }
-    }
-    const handleWindowBlur = () => {
-      spacePressedRef.current = false
-      setSpacePressed(false)
-      panGestureRef.current = null
-      setIsPanning(false)
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    window.addEventListener('keyup', handleKeyUp)
-    window.addEventListener('blur', handleWindowBlur)
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown)
-      window.removeEventListener('keyup', handleKeyUp)
-      window.removeEventListener('blur', handleWindowBlur)
-    }
-  })
-
-  useEffect(() => {
-    const stage = stageRef.current
-    if (!stage) return
-
-    const handleWheel = (event: WheelEvent) => {
-      if ((!event.ctrlKey && !event.metaKey) || event.deltaY === 0) return
-      event.preventDefault()
-      zoomAtPoint(event.clientX, event.clientY, event.deltaY < 0 ? 1 : -1)
-    }
-
-    stage.addEventListener('wheel', handleWheel, { passive: false })
-    return () => stage.removeEventListener('wheel', handleWheel)
-  })
-
-  function pushHistory(snapshot: SpriteProject) {
-    setPast((items) => [...items.slice(-79), cloneProject(snapshot)])
-    setFuture([])
-  }
-
   function activateProject(nextProject: SpriteProject, id: string) {
     textFromVisualRef.current = true
     setSelection(null)
@@ -877,8 +502,7 @@ function App() {
     setActiveFrameIndex(0)
     setActiveLayerId(nextProject.frames[0].layers[0].id)
     setActiveSymbol(nextProject.palette.find((entry) => entry.symbol !== '.')?.symbol ?? '.')
-    setPast([])
-    setFuture([])
+    clearHistory()
     setTextErrors([])
     setTextCode(serializeSft(nextProject))
   }
@@ -979,470 +603,6 @@ function App() {
       }
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Não foi possível excluir o projeto.')
-    }
-  }
-
-  function undo() {
-    if (past.length === 0) return
-    const previous = past[past.length - 1]
-    setPast((items) => items.slice(0, -1))
-    setFuture((items) => [cloneProject(project), ...items].slice(0, 80))
-    setProject(cloneProject(previous))
-  }
-
-  function redo() {
-    if (future.length === 0) return
-    const next = future[0]
-    setFuture((items) => items.slice(1))
-    setPast((items) => [...items.slice(-79), cloneProject(project)])
-    setProject(cloneProject(next))
-  }
-
-  function updateActiveGrid(nextGrid: PixelGrid) {
-    setProject((current) => ({
-      ...current,
-      frames: current.frames.map((frame, frameIndex) =>
-        frameIndex === activeFrameIndex
-          ? {
-              ...frame,
-              layers: frame.layers.map((layer) =>
-                layer.id === activeLayerId ? { ...layer, pixels: cloneGrid(nextGrid) } : layer,
-              ),
-            }
-          : frame,
-      ),
-    }))
-  }
-
-  function rememberColor(color: string) {
-    const normalized = color.toUpperCase()
-    setRecentColors((colors) =>
-      [normalized, ...colors.filter((recentColor) => recentColor !== normalized)].slice(0, 8),
-    )
-  }
-
-  function selectPaletteEntry(symbol: string) {
-    setActiveSymbol(symbol)
-    const color = project.palette.find((entry) => entry.symbol === symbol)?.color
-    if (color) {
-      setBrushColor(color.toUpperCase())
-      rememberColor(color)
-    }
-  }
-
-  function chooseBrushColor(color: string, remember = true) {
-    const normalized = color.toUpperCase()
-    setBrushColor(normalized)
-    const matchingEntry = project.palette.find((entry) => entry.color?.toUpperCase() === normalized)
-    if (matchingEntry) setActiveSymbol(matchingEntry.symbol)
-    if (remember) rememberColor(normalized)
-  }
-
-  function ensurePaintSymbol(color: string): string | null {
-    const normalized = color.toUpperCase()
-    const existing = project.palette.find((entry) => entry.color?.toUpperCase() === normalized)
-    if (existing) {
-      setActiveSymbol(existing.symbol)
-      return existing.symbol
-    }
-    const symbols = Array.from({ length: 94 }, (_, index) => String.fromCharCode(index + 33))
-      .filter((symbol) => symbol !== '#' && symbol !== '=' && symbol !== '.')
-    const availableSymbol = symbols.find((symbol) => !project.palette.some((entry) => entry.symbol === symbol))
-    if (!availableSymbol) {
-      window.alert('A paleta já contém todas as cores que o formato SFT aceita.')
-      return null
-    }
-    const entry = { symbol: availableSymbol, color: normalized }
-    setProject((current) => ({ ...current, palette: [...current.palette, entry] }))
-    setActiveSymbol(availableSymbol)
-    rememberColor(normalized)
-    return availableSymbol
-  }
-
-  function beginColorChange() {
-    colorChangeBaseRef.current = cloneProject(project)
-    colorChangeMadeRef.current = false
-  }
-
-  function finishColorChange() {
-    if (colorChangeBaseRef.current && colorChangeMadeRef.current) {
-      pushHistory(colorChangeBaseRef.current)
-    }
-    colorChangeBaseRef.current = null
-    colorChangeMadeRef.current = false
-  }
-
-  function updateActivePaletteColor(color: string, saveSnapshot = true) {
-    const normalizedColor = color.toUpperCase()
-    const targetEntry = project.palette.find((entry) => entry.symbol === activeSymbol && entry.color)
-    if (!targetEntry) return
-
-    setActiveSymbol(targetEntry.symbol)
-    setBrushColor(normalizedColor)
-    if (targetEntry.color?.toUpperCase() !== normalizedColor) {
-      if (saveSnapshot) pushHistory(project)
-      else colorChangeMadeRef.current = true
-      setProject((current) => ({
-        ...current,
-        palette: current.palette.map((entry) =>
-          entry.symbol === targetEntry.symbol ? { ...entry, color: normalizedColor } : entry,
-        ),
-      }))
-    }
-    rememberColor(normalizedColor)
-  }
-
-  function updateColorFromWheel(event: ReactPointerEvent<HTMLDivElement>, remember = true) {
-    const rect = event.currentTarget.getBoundingClientRect()
-    if (rect.width <= 0 || rect.height <= 0) return
-    const centerX = rect.width / 2
-    const centerY = rect.height / 2
-    const offsetX = event.clientX - rect.left - centerX
-    const offsetY = event.clientY - rect.top - centerY
-    const radius = Math.min(rect.width, rect.height) / 2
-    const saturation = Math.min(1, Math.hypot(offsetX, offsetY) / radius)
-    const hue = (Math.atan2(offsetY, offsetX) * 180 / Math.PI + 90 + 360) % 360
-    chooseBrushColor(hsvToColor(hue, saturation, pickerHsv.value), remember)
-  }
-
-  function handleColorWheelKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    const hueDelta = event.key === 'ArrowRight' || event.key === 'ArrowUp'
-      ? 5
-      : event.key === 'ArrowLeft' || event.key === 'ArrowDown'
-        ? -5
-        : 0
-    if (hueDelta === 0) return
-    event.preventDefault()
-    chooseBrushColor(hsvToColor(
-      (pickerHsv.hue + hueDelta + 360) % 360,
-      pickerHsv.saturation,
-      pickerHsv.value,
-    ))
-  }
-
-  function handleColorWheelPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    colorWheelDraggingRef.current = true
-    event.currentTarget.setPointerCapture(event.pointerId)
-    updateColorFromWheel(event, false)
-  }
-
-  function handleColorWheelPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
-    if (colorWheelDraggingRef.current) updateColorFromWheel(event, false)
-  }
-
-  function handleColorWheelPointerUp() {
-    colorWheelDraggingRef.current = false
-    rememberColor(brushColor)
-  }
-
-  function getPosition(event: ReactPointerEvent<HTMLCanvasElement>) {
-    const rect = event.currentTarget.getBoundingClientRect()
-    return {
-      x: Math.max(0, Math.min(project.width - 1, Math.floor((event.clientX - rect.left) * project.width / rect.width))),
-      y: Math.max(0, Math.min(project.height - 1, Math.floor((event.clientY - rect.top) * project.height / rect.height))),
-    }
-  }
-
-  function updatePanOffset(nextOffset: { x: number; y: number }) {
-    panOffsetRef.current = nextOffset
-    setPanOffset(nextOffset)
-  }
-
-  function zoomAtPoint(clientX: number, clientY: number, direction: number) {
-    const canvas = canvasRef.current
-    if (!stageRef.current || !canvas) return
-
-    const nextZoom = Math.max(1, Math.min(MAX_ZOOM, zoom + direction))
-    if (nextZoom === zoom) return
-
-    const canvasRect = canvas.getBoundingClientRect()
-    const nextWidth = canvasRect.width + project.width * (nextZoom - zoom)
-    const nextHeight = canvasRect.height + project.height * (nextZoom - zoom)
-    const canvasX = (clientX - canvasRect.left) * project.width / canvasRect.width
-    const canvasY = (clientY - canvasRect.top) * project.height / canvasRect.height
-    const nextLeft = canvasRect.left - panOffsetRef.current.x + (canvasRect.width - nextWidth) / 2
-    const nextTop = canvasRect.top - panOffsetRef.current.y + (canvasRect.height - nextHeight) / 2
-
-    updatePanOffset({
-      x: clientX - nextLeft - canvasX * nextWidth / project.width,
-      y: clientY - nextTop - canvasY * nextHeight / project.height,
-    })
-    setZoom(nextZoom)
-  }
-
-  function adjustZoom(direction: number) {
-    const stageRect = stageRef.current?.getBoundingClientRect()
-    if (!stageRect) return
-    zoomAtPoint(stageRect.left + stageRect.width / 2, stageRect.top + stageRect.height / 2, direction)
-  }
-
-  function fitCanvas() {
-    const stage = stageRef.current
-    if (!stage) return
-
-    const stageStyle = window.getComputedStyle(stage)
-    const availableWidth =
-      stage.clientWidth -
-      (Number.parseFloat(stageStyle.paddingLeft) || 0) -
-      (Number.parseFloat(stageStyle.paddingRight) || 0)
-    const availableHeight =
-      stage.clientHeight -
-      (Number.parseFloat(stageStyle.paddingTop) || 0) -
-      (Number.parseFloat(stageStyle.paddingBottom) || 0)
-    const fitZoom = Math.floor(Math.min(availableWidth / project.width, availableHeight / project.height))
-    setZoom(Math.max(1, Math.min(MAX_ZOOM, fitZoom)))
-    updatePanOffset({ x: 0, y: 0 })
-  }
-
-  function handleStagePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button === 0) event.currentTarget.focus({ preventScroll: true })
-    const shouldPan = spacePressedRef.current || navigationMode === 'hand' || event.button === 1
-    if (navigationMode === 'zoom' && !shouldPan && event.button === 0) {
-      event.preventDefault()
-      zoomAtPoint(event.clientX, event.clientY, event.altKey ? -1 : 1)
-      return
-    }
-    if (!shouldPan) return
-
-    event.preventDefault()
-    panGestureRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      startOffset: panOffsetRef.current,
-    }
-    setIsPanning(true)
-    event.currentTarget.setPointerCapture(event.pointerId)
-  }
-
-  function handleStagePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
-    const gesture = panGestureRef.current
-    if (!gesture || gesture.pointerId !== event.pointerId) return
-    updatePanOffset({
-      x: gesture.startOffset.x + event.clientX - gesture.startX,
-      y: gesture.startOffset.y + event.clientY - gesture.startY,
-    })
-  }
-
-  function handleStagePointerUp(event: ReactPointerEvent<HTMLDivElement>) {
-    if (panGestureRef.current?.pointerId !== event.pointerId) return
-    panGestureRef.current = null
-    setIsPanning(false)
-  }
-
-  function handlePointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
-    if (spacePressedRef.current || navigationMode !== null || event.button === 1) return
-    const position = getPosition(event)
-    setCoords(position)
-    event.currentTarget.setPointerCapture(event.pointerId)
-    drawingRef.current = true
-    strokeMovedRef.current = false
-
-    if (activeLayer.locked) {
-      drawingRef.current = false
-      window.alert('Esta camada está bloqueada.')
-      return
-    }
-
-    if (tool === 'select') {
-      const isInsideSelection =
-        selection &&
-        position.x >= selection.x &&
-        position.x < selection.x + selection.width &&
-        position.y >= selection.y &&
-        position.y < selection.y + selection.height
-      if (isInsideSelection && selection) {
-        selectionGestureRef.current = {
-          mode: 'move',
-          start: position,
-          selection,
-          baseGrid: cloneGrid(activeLayer.pixels),
-          baseProject: cloneProject(project),
-          delta: { x: 0, y: 0 },
-        }
-      } else {
-        selectionGestureRef.current = {
-          mode: 'create',
-          start: position,
-          clearOnClick: Boolean(selection),
-          moved: false,
-        }
-        if (selection) setSelection(null)
-        else setSelection(selectionFromPoints(position, position))
-      }
-      return
-    }
-
-    if (tool === 'eyedropper') {
-      setActiveSymbol(activeLayer.pixels[position.y][position.x])
-      drawingRef.current = false
-      return
-    }
-
-    const paintSymbol = tool === 'eraser' ? '.' : ensurePaintSymbol(brushColor)
-    if (paintSymbol === null) {
-      drawingRef.current = false
-      return
-    }
-
-    const base = cloneProject(project)
-    if (tool === 'line' || tool === 'rect' || tool === 'rectFill') {
-      shapeStartRef.current = position
-      shapeBaseRef.current = base
-      return
-    }
-
-    pushHistory(base)
-    if (tool === 'pencil' || tool === 'eraser') {
-      const next = cloneGrid(activeLayer.pixels)
-      next[position.y][position.x] = paintSymbol
-      updateActiveGrid(next)
-    } else if (tool === 'fill') {
-      updateActiveGrid(floodFill(activeLayer.pixels, position.x, position.y, paintSymbol))
-    }
-  }
-
-  function handlePointerMove(event: ReactPointerEvent<HTMLCanvasElement>) {
-    const position = getPosition(event)
-    setCoords(position)
-    if (!drawingRef.current) return
-
-    const selectionGesture = selectionGestureRef.current
-    if (selectionGesture?.mode === 'create') {
-      if (position.x !== selectionGesture.start.x || position.y !== selectionGesture.start.y) {
-        selectionGesture.moved = true
-      }
-      setSelection(selectionFromPoints(selectionGesture.start, position))
-      return
-    }
-    if (selectionGesture?.mode === 'move') {
-      const delta = {
-        x: Math.max(
-          -selectionGesture.selection.x,
-          Math.min(
-            project.width - selectionGesture.selection.x - selectionGesture.selection.width,
-            position.x - selectionGesture.start.x,
-          ),
-        ),
-        y: Math.max(
-          -selectionGesture.selection.y,
-          Math.min(
-            project.height - selectionGesture.selection.y - selectionGesture.selection.height,
-            position.y - selectionGesture.start.y,
-          ),
-        ),
-      }
-      selectionGesture.delta = delta
-      setSelection({
-        ...selectionGesture.selection,
-        x: selectionGesture.selection.x + delta.x,
-        y: selectionGesture.selection.y + delta.y,
-      })
-      if (delta.x !== 0 || delta.y !== 0) {
-        updateActiveGrid(moveSelectionPixels(selectionGesture.baseGrid, selectionGesture.selection, delta))
-      }
-      return
-    }
-
-    if (tool === 'pencil' || tool === 'eraser') {
-      strokeMovedRef.current = true
-      const next = cloneGrid(activeLayer.pixels)
-      next[position.y][position.x] = tool === 'eraser' ? '.' : activeSymbol
-      updateActiveGrid(next)
-      return
-    }
-
-    if (shapeStartRef.current && shapeBaseRef.current) {
-      const start = shapeStartRef.current
-      const baseGrid =
-        shapeBaseRef.current.frames[activeFrameIndex].layers.find((layer) => layer.id === activeLayerId)?.pixels ??
-        shapeBaseRef.current.frames[activeFrameIndex].layers[0].pixels
-      const next =
-        tool === 'line'
-          ? drawLine(baseGrid, start.x, start.y, position.x, position.y, activeSymbol)
-          : drawRectangle(baseGrid, start.x, start.y, position.x, position.y, activeSymbol, tool === 'rectFill')
-      updateActiveGrid(next)
-    }
-  }
-
-  function handlePointerUp() {
-    const selectionGesture = selectionGestureRef.current
-    if (selectionGesture?.mode === 'create' && selectionGesture.clearOnClick && !selectionGesture.moved) {
-      setSelection(null)
-    }
-    if (selectionGesture?.mode === 'move' && (selectionGesture.delta.x !== 0 || selectionGesture.delta.y !== 0)) {
-      pushHistory(selectionGesture.baseProject)
-    }
-    selectionGestureRef.current = null
-    if (drawingRef.current && (tool === 'line' || tool === 'rect' || tool === 'rectFill') && shapeBaseRef.current) {
-      pushHistory(shapeBaseRef.current)
-    }
-    drawingRef.current = false
-    shapeStartRef.current = null
-    shapeBaseRef.current = null
-  }
-
-  function deleteSelection() {
-    if (!selection) return
-    if (activeLayer.locked) {
-      window.alert('Esta camada está bloqueada.')
-      return
-    }
-    const next = cloneGrid(activeLayer.pixels)
-    let changed = false
-    for (let y = selection.y; y < selection.y + selection.height; y += 1) {
-      for (let x = selection.x; x < selection.x + selection.width; x += 1) {
-        if (next[y][x] !== '.') {
-          next[y][x] = '.'
-          changed = true
-        }
-      }
-    }
-    if (changed) {
-      pushHistory(project)
-      updateActiveGrid(next)
-    }
-    setSelection(null)
-  }
-
-  function clearCanvas() {
-    if (!window.confirm('Limpar a camada atual?')) return
-    pushHistory(project)
-    const next = Array.from({ length: project.height }, () => Array(project.width).fill('.'))
-    updateActiveGrid(next)
-  }
-
-  function flip(direction: 'horizontal' | 'vertical') {
-    pushHistory(project)
-    updateActiveGrid(flipGrid(activeLayer.pixels, direction))
-  }
-
-  function resizeDocument() {
-    try {
-      assertDimensions(documentWidth, documentHeight)
-      if (documentWidth === project.width && documentHeight === project.height) return
-      if (!window.confirm(`Redimensionar de ${project.width} × ${project.height} para ${documentWidth} × ${documentHeight}?`)) return
-      pushHistory(project)
-      setSelection(null)
-      setProject((current) => ({
-        ...current,
-        width: documentWidth,
-        height: documentHeight,
-        frames: current.frames.map((frame) => ({
-          ...frame,
-          layers: frame.layers.map((layer) => {
-            const resized = Array.from({ length: documentHeight }, () => Array(documentWidth).fill('.'))
-            for (let y = 0; y < Math.min(current.height, documentHeight); y += 1) {
-              for (let x = 0; x < Math.min(current.width, documentWidth); x += 1) {
-                resized[y][x] = layer.pixels[y]?.[x] ?? '.'
-              }
-            }
-            return { ...layer, pixels: resized }
-          }),
-        })),
-      }))
-    } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'Dimensões inválidas.')
     }
   }
 
@@ -1732,109 +892,6 @@ function App() {
     }
   }
 
-  async function prepareImageImport(file: File) {
-    if (!file.type.startsWith('image/')) {
-      window.alert('Selecione um arquivo de imagem compatível.')
-      return
-    }
-    if (file.size > 20 * 1024 * 1024) {
-      window.alert('A imagem excede o limite de 20 MB.')
-      return
-    }
-
-    let bitmap: ImageBitmap | undefined
-    try {
-      bitmap = await createImageBitmap(file)
-      if (bitmap.width < 1 || bitmap.height < 1 || bitmap.width * bitmap.height > 100_000_000) {
-        throw new Error('A imagem tem dimensões grandes demais para converter com segurança.')
-      }
-      const scale = Math.min(1, MAX_DIMENSION / Math.max(bitmap.width, bitmap.height))
-      const width = Math.max(1, Math.round(bitmap.width * scale))
-      const height = Math.max(1, Math.round(bitmap.height * scale))
-      const imageCanvas = document.createElement('canvas')
-      imageCanvas.width = width
-      imageCanvas.height = height
-      const context = imageCanvas.getContext('2d', { willReadFrequently: true })
-      if (!context) throw new Error('Não foi possível preparar a imagem para conversão.')
-      context.imageSmoothingEnabled = true
-      context.drawImage(bitmap, 0, 0, width, height)
-      const imageData = context.getImageData(0, 0, width, height)
-      const name = file.name.replace(/\.[^.]+$/, '').trim().slice(0, 80) || 'Imagem importada'
-      const rgba = new Uint8ClampedArray(imageData.data)
-      const detectedRegions = detectSpriteSheetFrames(rgba, width, height)
-      const firstRegion = detectedRegions?.[0]
-      const detectedColumns = detectedRegions
-        ? [...new Set(detectedRegions.map((region) => region.x))].sort((a, b) => a - b)
-        : []
-      const detectedRows = detectedRegions
-        ? [...new Set(detectedRegions.map((region) => region.y))].sort((a, b) => a - b)
-        : []
-      setSpriteSheetGrid({
-        frameWidth: firstRegion?.width ?? width,
-        frameHeight: firstRegion?.height ?? height,
-        gapX: firstRegion && detectedColumns.length > 1
-          ? detectedColumns[1] - detectedColumns[0] - firstRegion.width
-          : 0,
-        gapY: firstRegion && detectedRows.length > 1
-          ? detectedRows[1] - detectedRows[0] - firstRegion.height
-          : 0,
-        offsetX: firstRegion?.x ?? 0,
-        offsetY: firstRegion?.y ?? 0,
-      })
-      setPendingImageImport({ rgba, width, height, name })
-    } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'Não foi possível converter a imagem para SFT.')
-    } finally {
-      bitmap?.close()
-    }
-  }
-
-  function updateSpriteSheetGrid(key: keyof SpriteSheetGrid, value: number) {
-    setSpriteSheetGrid((current) => current ? { ...current, [key]: value } : current)
-  }
-
-  function cancelImageImport() {
-    setPendingImageImport(null)
-    setSpriteSheetGrid(null)
-  }
-
-  async function confirmImageImport() {
-    if (!pendingImageImport || !spriteSheetGrid) return
-    const regions = frameRegionsFromGrid(
-      pendingImageImport.width,
-      pendingImageImport.height,
-      spriteSheetGrid,
-    )
-    if (regions.length === 0 || regions.length > MAX_FRAMES) {
-      window.alert(`A grade precisa conter entre 1 e ${MAX_FRAMES} frames.`)
-      return
-    }
-
-    try {
-      const { project: converted, detectedFrameCount } = convertRgbaToSftRegions(
-        pendingImageImport.rgba,
-        pendingImageImport.width,
-        pendingImageImport.height,
-        pendingImageImport.name,
-        regions,
-      )
-      await saveCurrentProject()
-      setSelection(null)
-      activateProject(converted, createProjectId())
-      setTextErrors([])
-      setTextStatus(detectedFrameCount > 1
-        ? `Spritesheet importada: ${detectedFrameCount} frames em sequência`
-        : 'Imagem convertida para SFT')
-      setSaveStatus(detectedFrameCount > 1
-        ? `Spritesheet convertida: ${detectedFrameCount} frames em sequência`
-        : 'Imagem convertida para SFT')
-      setShowProjectManager(false)
-      cancelImageImport()
-    } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'Não foi possível converter a imagem para SFT.')
-    }
-  }
-
   return (
     <div
       className="spriteforge-app"
@@ -1979,7 +1036,7 @@ function App() {
             <h3>{t('Documento')}</h3>
             <label className="field">{t('Largura')} <input type="number" min="1" max={MAX_DIMENSION} value={documentWidth} onChange={(event) => setDocumentWidth(Number(event.target.value))} /></label>
             <label className="field">{t('Altura')} <input type="number" min="1" max={MAX_DIMENSION} value={documentHeight} onChange={(event) => setDocumentHeight(Number(event.target.value))} /></label>
-            <button className="full" onClick={resizeDocument}>{t('Redimensionar tela')}</button>
+            <button className="full" onClick={() => resizeDocument(documentWidth, documentHeight)}>{t('Redimensionar tela')}</button>
             <label className="field grade-field"><span className="icon-label"><Icon name="grid" size={16} />{t('Grade')}</span> <input type="checkbox" checked={showGrid} onChange={(event) => setShowGrid(event.target.checked)} /></label>
             <label className="field">{t('Zoom')} <b>{zoom}×</b></label>
             <input type="range" min="1" max={MAX_ZOOM} value={zoom} onChange={(event) => setZoom(Number(event.target.value))} />
@@ -2002,7 +1059,7 @@ function App() {
         <section className="center">
           <div className="toolbar">
             <span className="muted">{t('Cor ativa:')}</span>
-            <span className="active-chip" style={{ background: activeColor }} />
+            <span className="active-chip" style={{ background: brushColor }} />
             <strong>{selectedPaletteEntry?.symbol ?? (activeSymbol === '.' ? '·' : '')}</strong>
             <div className="spacer" />
             <button onClick={exportPng} className="active"><Icon name="download" />{t('Exportar PNG')}</button>
@@ -2034,9 +1091,7 @@ function App() {
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
-              onPointerLeave={(event) => {
-                if (!drawingRef.current) setCoords(null)
-              }}
+              onPointerLeave={handleCanvasPointerLeave}
             />
           </div>
 
@@ -2082,7 +1137,7 @@ function App() {
                 onPointerDown={beginColorChange}
                 onPointerUp={finishColorChange}
                 onPointerCancel={finishColorChange}
-                onChange={(event) => updateActivePaletteColor(event.target.value, !colorChangeBaseRef.current)}
+                onChange={(event) => updateActivePaletteColor(event.target.value)}
               />
             </label>
           </div>
@@ -2220,7 +1275,7 @@ function App() {
                 accept="image/*"
                 onChange={(event) => {
                   const file = event.target.files?.[0]
-                  if (file) void prepareImageImport(file)
+                  if (file) void imageImport.prepareImageImport(file)
                   event.target.value = ''
                 }}
               />
@@ -2293,281 +1348,61 @@ function App() {
           <button type="button" onClick={() => reorderActiveFrame(Math.min(project.frames.length - 1, activeFrameIndex + 1))} disabled={activeFrameIndex === project.frames.length - 1}><Icon name="down" size={14} />{t('Mover')}</button>
         </div>
       </footer>
-      {pendingImageImport && spriteSheetGrid && (
-        <div className="modal-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) cancelImageImport()
-        }}>
-          <section className="project-dialog spritesheet-import-dialog" role="dialog" aria-modal="true" aria-labelledby="spritesheet-import-title">
-            <div className="row project-dialog-heading">
-              <div>
-                <h2 id="spritesheet-import-title">{t('Importar spritesheet')}</h2>
-                <p className="muted">{t('Ajuste o tamanho dos frames e confira a grade antes de converter.')}</p>
-              </div>
-              <button type="button" onClick={cancelImageImport} aria-label={t('Fechar')}><Icon name="close" /></button>
-            </div>
-            <div className="spritesheet-grid-fields">
-              <label className="settings-field">
-                <span>{t('Largura do frame')}</span>
-                <input
-                  type="number"
-                  aria-label={t('Largura do frame')}
-                  min="1"
-                  max={pendingImageImport.width}
-                  value={spriteSheetGrid.frameWidth}
-                  onChange={(event) => updateSpriteSheetGrid(
-                    'frameWidth',
-                    Math.min(pendingImageImport.width, Math.max(1, Number(event.target.value) || 1)),
-                  )}
-                />
-              </label>
-              <label className="settings-field">
-                <span>{t('Altura do frame')}</span>
-                <input
-                  type="number"
-                  aria-label={t('Altura do frame')}
-                  min="1"
-                  max={pendingImageImport.height}
-                  value={spriteSheetGrid.frameHeight}
-                  onChange={(event) => updateSpriteSheetGrid(
-                    'frameHeight',
-                    Math.min(pendingImageImport.height, Math.max(1, Number(event.target.value) || 1)),
-                  )}
-                />
-              </label>
-              <label className="settings-field">
-                <span>{t('Espaçamento horizontal')}</span>
-                <input
-                  type="number"
-                  aria-label={t('Espaçamento horizontal')}
-                  min="0"
-                  max={pendingImageImport.width - 1}
-                  value={spriteSheetGrid.gapX}
-                  onChange={(event) => updateSpriteSheetGrid(
-                    'gapX',
-                    Math.min(pendingImageImport.width - 1, Math.max(0, Number(event.target.value) || 0)),
-                  )}
-                />
-              </label>
-              <label className="settings-field">
-                <span>{t('Espaçamento vertical')}</span>
-                <input
-                  type="number"
-                  aria-label={t('Espaçamento vertical')}
-                  min="0"
-                  max={pendingImageImport.height - 1}
-                  value={spriteSheetGrid.gapY}
-                  onChange={(event) => updateSpriteSheetGrid(
-                    'gapY',
-                    Math.min(pendingImageImport.height - 1, Math.max(0, Number(event.target.value) || 0)),
-                  )}
-                />
-              </label>
-              <label className="settings-field">
-                <span>{t('Margem esquerda')}</span>
-                <input
-                  type="number"
-                  aria-label={t('Margem esquerda')}
-                  min="0"
-                  max={pendingImageImport.width - 1}
-                  value={spriteSheetGrid.offsetX}
-                  onChange={(event) => updateSpriteSheetGrid(
-                    'offsetX',
-                    Math.min(pendingImageImport.width - 1, Math.max(0, Number(event.target.value) || 0)),
-                  )}
-                />
-              </label>
-              <label className="settings-field">
-                <span>{t('Margem superior')}</span>
-                <input
-                  type="number"
-                  aria-label={t('Margem superior')}
-                  min="0"
-                  max={pendingImageImport.height - 1}
-                  value={spriteSheetGrid.offsetY}
-                  onChange={(event) => updateSpriteSheetGrid(
-                    'offsetY',
-                    Math.min(pendingImageImport.height - 1, Math.max(0, Number(event.target.value) || 0)),
-                  )}
-                />
-              </label>
-            </div>
-            <div className="spritesheet-preview-summary" aria-live="polite">
-              <strong>{pendingGridSize.columns} × {pendingGridSize.rows}</strong>
-              <span>{pendingFrameCount} {t('Frames na sequência')}</span>
-              {(pendingFrameCount === 0 || pendingFrameCount > MAX_FRAMES) && (
-                <span className="text-error">{t('A grade precisa conter entre 1 e 500 frames.')}</span>
-              )}
-            </div>
-            <div className="spritesheet-preview">
-              <canvas ref={spriteSheetPreviewRef} aria-label={t('Prévia da spritesheet')} />
-            </div>
-            <div className="row spritesheet-import-actions">
-              <span className="muted">{pendingImageImport.width} × {pendingImageImport.height} px · {pendingImageImport.name}</span>
-              <div className="row">
-                <button type="button" onClick={cancelImageImport}>{t('Cancelar')}</button>
-                <button
-                  type="button"
-                  className="active"
-                  disabled={pendingFrameCount < 1 || pendingFrameCount > MAX_FRAMES}
-                  onClick={() => void confirmImageImport()}
-                >
-                  {t('Converter para SFT')}
-                </button>
-              </div>
-            </div>
-          </section>
-        </div>
+      {imageImport.pendingImageImport && imageImport.spriteSheetGrid && (
+        <SpriteSheetImportDialog
+          image={imageImport.pendingImageImport}
+          grid={imageImport.spriteSheetGrid}
+          gridSize={imageImport.pendingGridSize}
+          frameCount={imageImport.pendingFrameCount}
+          previewRef={imageImport.spriteSheetPreviewRef}
+          translate={t}
+          onGridChange={imageImport.updateSpriteSheetGrid}
+          onCancel={imageImport.cancelImageImport}
+          onConfirm={() => void imageImport.confirmImageImport()}
+        />
       )}
       {showSettingsModal && (
-        <div className="modal-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setShowSettingsModal(false)
-        }}>
-          <section className="project-dialog settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-            <div className="row project-dialog-heading">
-              <div>
-                <h2 id="settings-title">{t('Configurações')}</h2>
-                <p className="muted">{t('Selecione um idioma da interface, um tema e o tamanho de texto mais confortável.')}</p>
-              </div>
-              <button type="button" onClick={() => setShowSettingsModal(false)} aria-label={t('Fechar')}><Icon name="close" /></button>
-            </div>
-            <label className="settings-field">
-              <span>{t('Tamanho do texto')}</span>
-              <div className="settings-size-control">
-                <div className="settings-range">
-                  <input
-                    type="range"
-                    aria-label={t('Tamanho do texto')}
-                    min="12"
-                    max="32"
-                    step="1"
-                    value={uiTextSize}
-                    onChange={(event) => setUiTextSize(Number(event.target.value))}
-                  />
-                  <output>{uiTextSize}px</output>
-                </div>
-                {uiTextSize > appliedUiTextSize && (
-                  <small className="settings-size-limit">
-                    {t('Limite desta resolução')}: {appliedUiTextSize}px
-                  </small>
-                )}
-              </div>
-            </label>
-            <label className="settings-field">
-              <span>{t('Tema')}</span>
-              <select
-                aria-label={t('Tema')}
-                value={uiTheme}
-                onChange={(event) => setUiTheme(event.target.value as UiTheme)}
-              >
-                <option value="dark">{t('Escuro')}</option>
-                <option value="light">{t('Claro')}</option>
-              </select>
-            </label>
-            <label className="settings-field">
-              <span>{t('Idioma')}</span>
-              <select
-                aria-label={t('Idioma')}
-                value={uiLanguage}
-                onChange={(event) => setUiLanguage(event.target.value as UiLanguage)}
-              >
-                <option value="pt-BR">{t('Português (Brasil)')}</option>
-                <option value="en">{t('English')}</option>
-              </select>
-            </label>
-            <div className="row settings-actions">
-              <button type="button" className="active" onClick={() => setShowSettingsModal(false)}>{t('Fechar')}</button>
-            </div>
-          </section>
-        </div>
+        <SettingsDialog
+          textSize={uiTextSize}
+          appliedTextSize={appliedUiTextSize}
+          theme={uiTheme}
+          language={uiLanguage}
+          translate={t}
+          onTextSizeChange={setUiTextSize}
+          onThemeChange={setUiTheme}
+          onLanguageChange={setUiLanguage}
+          onClose={() => setShowSettingsModal(false)}
+        />
       )}
       {showProjectManager && (
-        <div className="modal-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setShowProjectManager(false)
-        }}>
-          <section className="project-dialog" role="dialog" aria-modal="true" aria-labelledby="projects-title">
-            <div className="row project-dialog-heading">
-              <div>
-                <h2 id="projects-title">{t('Imagens')}</h2>
-                <p className="muted">{t('Imagens salvas neste navegador.')}</p>
-              </div>
-              <button type="button" onClick={() => setShowProjectManager(false)} aria-label={t('Fechar')}><Icon name="close" /></button>
-            </div>
-            <div className="row project-manager-actions">
-              <button type="button" className="active" onClick={() => void createNewProject()} disabled={!storageReady}><Icon name="add" />{t('Nova imagem')}</button>
-              <button type="button" onClick={() => void saveCurrentProject().catch((error: unknown) => {
-                window.alert(error instanceof Error ? error.message : 'Não foi possível salvar o projeto.')
-              })}>{t('Salvar agora')}</button>
-              <button type="button" onClick={() => void duplicateCurrentProject()}>{t('Duplicar imagem atual')}</button>
-            </div>
-            {storedProjects.length === 0 ? (
-              <p className="muted empty-project-list">{t('Ainda não há imagens salvas.')}</p>
-            ) : (
-              <div className="image-gallery-grid">
-                {storedProjects.map((record) => (
-                  <article className={`image-card ${record.id === projectId ? 'current' : ''}`} key={record.id}>
-                    <button type="button" className="image-card-preview" onClick={() => void openProject(record.id)} aria-label={`${t('Abrir')}: ${record.project.name}`}>
-                      <FrameThumbnail project={record.project} frame={record.project.frames[0]} previewSize={160} />
-                    </button>
-                    <strong className="image-card-title" title={record.project.name}>{record.project.name}</strong>
-                    <span className="image-card-details muted">
-                      {record.project.width} × {record.project.height} · {record.project.frames.length} frames
-                    </span>
-                    <div className="row image-card-actions">
-                      <button type="button" onClick={() => void openProject(record.id)}>{record.id === projectId ? t('Atual') : t('Abrir')}</button>
-                      <button type="button" onClick={() => void removeStoredProject(record.id)}>{t('Excluir')}</button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
+        <ProjectGalleryDialog
+          projects={storedProjects}
+          currentProjectId={projectId}
+          storageReady={storageReady}
+          translate={t}
+          onCreateNew={() => void createNewProject()}
+          onSave={() => void saveCurrentProject().catch((error: unknown) => {
+            window.alert(error instanceof Error ? error.message : 'Não foi possível salvar o projeto.')
+          })}
+          onDuplicate={() => void duplicateCurrentProject()}
+          onOpen={(id) => void openProject(id)}
+          onDelete={(id) => void removeStoredProject(id)}
+          onClose={() => setShowProjectManager(false)}
+        />
       )}
       {showHelpModal && (
-        <div className="modal-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setShowHelpModal(false)
-        }}>
-          <section className="project-dialog help-dialog" role="dialog" aria-modal="true" aria-labelledby="help-title">
-            <div className="row project-dialog-heading">
-              <div>
-                <h2 id="help-title">{t('Como usar o SpriteForge e o SFT')}</h2>
-                <p className="muted">{t('Crie um sprite com uma IA e traga o resultado para o editor.')}</p>
-              </div>
-              <button type="button" onClick={() => setShowHelpModal(false)} aria-label={t('Fechar ajuda')}><Icon name="close" /></button>
-            </div>
-            <ol className="help-steps">
-              <li>{t('Copie o prompt abaixo e cole-o em uma IA que gere texto. Preencha a descrição, dimensões, quantidade de frames e FPS.')}</li>
-              <li>{t('Peça o SFT completo em texto puro. Se a IA incluir explicações ou blocos Markdown, peça para retornar somente o conteúdo SFT.')}</li>
-              <li>{t('Traga o resultado para o editor: cole no campo “Linguagem textual SFT” e clique em “Interpretar”, ou salve como arquivo .SFT e use “Importar .SFT”.')}</li>
-              <li>{t('Confira as mensagens de validação. Cada linha do mapa precisa ter a largura definida, cada camada deve ter a altura definida em #SIZE e não pode haver linhas vazias dentro do mapa.')}</li>
-            </ol>
-            <section className="ai-request-panel" aria-labelledby="ai-request-title">
-              <label id="ai-request-title" htmlFor="ai-sprite-description">{t('O que você quer criar?')}</label>
-              <p>{t('Escreva sua ideia. Ela será inserida automaticamente no prompt abaixo e incluída ao copiar.')}</p>
-              <textarea
-                id="ai-sprite-description"
-                className="ai-description"
-                value={aiSpriteDescription}
-                maxLength={2000}
-                rows={4}
-                placeholder={t('Ex.: Dragão azul amigável em pixel art, 16x16 px, 4 frames, 2 camadas: corpo e asas.')}
-                onChange={(event) => {
-                  setAiSpriteDescription(event.target.value)
-                  setPromptCopyStatus('')
-                }}
-              />
-            </section>
-            <h3 className="help-section-title">{t('Prévia do prompt para a IA')}</h3>
-            <pre className="ai-prompt">{customizedAiPrompt}</pre>
-            <div className="row help-actions">
-              <button type="button" className="active" onClick={() => void copyAiPrompt()}>{t('Copiar prompt completo')}</button>
-              <span className="muted" role="status">{t(promptCopyStatus)}</span>
-            </div>
-            <div className="help-reference">
-              <strong>{t('Referência rápida:')}</strong> {t('“.” representa transparência; a paleta associa símbolos a cores; frames e camadas são declarados com #FRAME e #LAYER.')}
-            </div>
-          </section>
-        </div>
+        <HelpDialog
+          description={aiSpriteDescription}
+          prompt={customizedAiPrompt}
+          copyStatus={promptCopyStatus}
+          translate={t}
+          onDescriptionChange={(description) => {
+            setAiSpriteDescription(description)
+            setPromptCopyStatus('')
+          }}
+          onCopyPrompt={() => void copyAiPrompt()}
+          onClose={() => setShowHelpModal(false)}
+        />
       )}
     </div>
   )
