@@ -48,6 +48,7 @@ import { useCanvasEditor } from './hooks/useCanvasEditor'
 import { usePaletteEditor } from './hooks/usePaletteEditor'
 import { useProjectHistory } from './hooks/useProjectHistory'
 
+// Tradução da interface e regras de apresentação.
 const ENGLISH_UI: Record<string, string> = {
   'Como usar': 'Help',
   'Imagens': 'Images',
@@ -210,6 +211,7 @@ function getMaxUiTextSize(width: number, height: number) {
   return Math.min(32, Math.max(minimumLimit, scaledLimit))
 }
 
+// Instruções usadas para montar o prompt de geração de conteúdo SFT.
 const SFT_AI_PROMPT = `Sua tarefa é APENAS escrever um arquivo de texto SFT (formato textual utilizado pelo SpriteForge.). NÃO crie, gere, desenhe, renderize ou anexe uma imagem. Não use ferramentas de geração de imagem. Represente o desenho somente com os caracteres do mapa SFT abaixo.
 Siga TODAS as regras abaixo.
 
@@ -253,6 +255,7 @@ ANTES DE RESPONDER, confira silenciosamente: dimensões, quantidade exata de lin
 Responda SOMENTE com o conteúdo textual do arquivo SFT completo, começando por #SPRITEFORGE 2. Não gere nem anexe uma imagem. Não use Markdown, cercas de código, explicações, títulos nem reticências. Substitua todos os campos entre colchetes pelos requisitos reais e nunca deixe placeholders no resultado.`
 
 function App() {
+  // Estado do projeto e hooks que isolam as responsabilidades do editor.
   const [project, setProject] = useState<SpriteProject>(() => createInitialProject())
   const { past, future, pushHistory, undo, redo, clearHistory } = useProjectHistory(project, setProject)
   const {
@@ -380,6 +383,7 @@ function App() {
     onError: (message) => window.alert(message),
   })
 
+  // Efeitos de inicialização, sincronização do editor e reprodução da animação.
   useEffect(() => {
     function updateTextSizeLimit() {
       setMaxUiTextSize(getMaxUiTextSize(window.innerWidth, window.innerHeight))
@@ -492,6 +496,7 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [textCode])
 
+  // Ciclo de vida, persistência e seleção de projetos.
   function activateProject(nextProject: SpriteProject, id: string) {
     textFromVisualRef.current = true
     setSelection(null)
@@ -606,6 +611,7 @@ function App() {
     }
   }
 
+  // Operações sobre as camadas do frame ativo.
   function addNewLayer() {
     if (activeFrame.layers.length >= MAX_LAYERS) {
       window.alert(`Uma cena pode conter no máximo ${MAX_LAYERS} camadas.`)
@@ -701,6 +707,7 @@ function App() {
     }))
   }
 
+  // Operações sobre frames e reprodução da animação.
   function selectFrame(index: number) {
     if (playing) setPlaying(false)
     setActiveFrameIndex(index)
@@ -762,6 +769,7 @@ function App() {
     setActiveFrameIndex(targetIndex)
   }
 
+  // Exportação do frame atual, dos frames e da spritesheet.
   function exportPng() {
     try {
       const output = createFrameCanvas(project, activeFrame)
@@ -791,6 +799,7 @@ function App() {
     }
   }
 
+  // Ferramentas disponíveis e integração com arquivos SFT.
   const tools: Array<{ id: Tool; icon: IconName; label: string }> = [
     { id: 'pencil', icon: 'pencil', label: t('Lápis') },
     { id: 'eraser', icon: 'eraser', label: t('Borracha') },
@@ -892,6 +901,7 @@ function App() {
     }
   }
 
+  // Composição visual do editor e de seus diálogos.
   return (
     <div
       className="spriteforge-app"
@@ -900,6 +910,7 @@ function App() {
       lang={uiLanguage}
       style={appStyle}
     >
+      {/* Barra superior e ações do projeto. */}
       <header className="topbar">
         <div className="brand"><Icon name="star" size={20} /> Sprite<span>Forge</span></div>
         <div className="project-indicator">
@@ -942,6 +953,7 @@ function App() {
         <button className="active" onClick={exportPng}><Icon name="download" />{t('Exportar PNG')}</button>
       </header>
 
+      {/* Área de trabalho com ferramentas, canvas e propriedades. */}
       <main className="workspace">
         <aside className="panel sidebar">
           <h3>{t('Ferramentas')}</h3>
@@ -1294,6 +1306,7 @@ function App() {
           </div>
         </aside>
       </main>
+      {/* Timeline e controles de reprodução. */}
       <footer className="panel timeline">
         <div className="row timeline-heading">
           <h3>{t('Frames / animação')}</h3>
@@ -1348,6 +1361,7 @@ function App() {
           <button type="button" onClick={() => reorderActiveFrame(Math.min(project.frames.length - 1, activeFrameIndex + 1))} disabled={activeFrameIndex === project.frames.length - 1}><Icon name="down" size={14} />{t('Mover')}</button>
         </div>
       </footer>
+      {/* Diálogos de importação, configurações, galeria e ajuda. */}
       {imageImport.pendingImageImport && imageImport.spriteSheetGrid && (
         <SpriteSheetImportDialog
           image={imageImport.pendingImageImport}

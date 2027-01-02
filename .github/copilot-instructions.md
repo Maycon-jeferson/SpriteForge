@@ -17,6 +17,9 @@ Ao alterar este projeto React com TypeScript, siga estas diretrizes:
 
 - Escreva código autodocumentado; não comente ações que já estejam claras pelos nomes.
 - Comente brevemente apenas o motivo de uma regra de negócio, workaround, expressão complexa ou efeito colateral não óbvio.
+- Ao criar ou refatorar `src/App.tsx`, organize responsabilidades em blocos lógicos e identifique as seções principais com comentários curtos em português.
+- Ao criar ou alterar `src/styles.css`, agrupe as regras por finalidade: variáveis e temas, estilos base, layout, componentes, diálogos e responsividade. Identifique as seções e os breakpoints com comentários curtos em português; não comente cada seletor ou declaração.
+- Mantenha regras de estilo próximas da seção correspondente. Ao reorganizar CSS, preserve a ordem da cascata e não altere especificidade ou comportamento visual sem que isso faça parte do pedido.
 - Não mantenha código morto ou blocos antigos comentados.
 - Preserve o comportamento e os padrões existentes. Faça alterações cirúrgicas, sem refatorações alheias ao pedido.
 - Reutilize helpers e padrões já existentes antes de introduzir abstrações novas.

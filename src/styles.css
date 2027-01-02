@@ -1,3 +1,4 @@
+/* Cores, dimensões e tema padrão. */
 :root {
   color-scheme: dark;
   --bg: #0e0d16;
@@ -16,44 +17,8 @@
   --active-color: #dad7ff;
   --stage-dot: #38394c;
 }
-.settings-size-control {
-  display: flex;
-  width: min(250px, 60%);
-  flex-direction: column;
-  gap: 4px;
-}
-.settings-range { display: flex; width: 100%; align-items: center; gap: 12px; }
-.settings-range input[type="range"] { width: auto; min-width: 0; flex: 1; }
-.settings-range output {
-  min-width: 42px;
-  color: var(--muted);
-  font: calc(12px * var(--text-scale)) "Red Hat Mono", Consolas, monospace;
-  text-align: right;
-}
-.settings-size-limit { color: var(--muted); font-size: calc(10px * var(--text-scale)); text-align: right; }
 
-.settings-dialog { width: min(460px, 100%); }
-.settings-field {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin: 14px 0;
-  color: var(--text);
-}
-.settings-field select {
-  width: min(220px, 55%);
-  min-height: 36px;
-  padding: 6px 9px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel-high);
-  color: var(--text);
-}
-.settings-actions { justify-content: flex-end; margin-top: 20px; }
-
-* { box-sizing: border-box; }
-
+/* Sobrescritas de cores para o tema claro. */
 .spriteforge-app[data-theme="light"] {
   color-scheme: light;
   --bg: #f3f4fa;
@@ -71,6 +36,9 @@
   --active-color: #282260;
   --stage-dot: #c9cbd8;
 }
+
+/* Normalização e estilos compartilhados pelos elementos da página. */
+* { box-sizing: border-box; }
 
 html, body, #root {
   width: 100%;
@@ -98,6 +66,7 @@ body {
 
 button, input, textarea, select { font: inherit; }
 
+/* Controles e estados de foco compartilhados. */
 button {
   min-height: 30px;
   border: 1px solid var(--line);
@@ -224,6 +193,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible,
 .settings-button { min-width: 34px; padding: 4px; font-size: 22px; line-height: 1; }
 .spriteforge-app[data-theme="light"] .help-button { border-color: var(--accent-strong); background: var(--active-bg); color: var(--active-color); }
 
+/* Grade principal e painéis de trabalho. */
 .workspace {
   display: grid;
   min-height: 0;
@@ -257,6 +227,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible,
   background: var(--panel);
 }
 
+/* Ferramentas de desenho. */
 .tools {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -284,6 +255,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible,
 
 .tool .ui-icon { width: 22px; height: 22px; }
 
+/* Seletor de cor e histórico de cores recentes. */
 .color-picker {
   display: flex;
   flex-direction: column;
@@ -332,6 +304,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible,
 .color-history-swatch { width: 100%; min-width: 0; min-height: 20px; aspect-ratio: 1; padding: 0; border-radius: 50%; }
 .color-history-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
+/* Configurações do documento e comandos de histórico. */
 .section {
   margin-top: 10px;
   padding-top: 10px;
@@ -385,6 +358,7 @@ input[type="checkbox"] { accent-color: var(--accent-strong); }
 .history-section .quick-actions button:last-child { grid-column: 1 / -1; }
 .history-section .hint { margin-top: 4px; font-size: calc(9px * var(--text-scale)); }
 
+/* Barra de ferramentas, área de desenho e coordenadas. */
 .center {
   display: flex;
   min-width: 0;
@@ -466,6 +440,7 @@ input[type="checkbox"] { accent-color: var(--accent-strong); }
   font: calc(11px * var(--text-scale)) "Red Hat Mono", Consolas, monospace;
 }
 
+/* Paleta de cores e gerenciamento de camadas. */
 .right {
   display: grid;
   min-width: 0;
@@ -525,6 +500,7 @@ input[type="checkbox"] { accent-color: var(--accent-strong); }
 .layer-controls { flex-wrap: nowrap; gap: 4px; margin-top: 5px; }
 .layer-controls button { min-width: 0; min-height: 22px; flex: 1; padding: 2px 4px; font-size: calc(10px * var(--text-scale)); }
 
+/* Editor SFT, numeração de linhas e validação do texto. */
 .text-panel {
   display: flex;
   min-height: 0;
@@ -589,6 +565,7 @@ input[type="checkbox"] { accent-color: var(--accent-strong); }
 .text-status.error { background: #3b1216; color: #fca5a5; }
 .text-error { flex: none; margin-top: 4px; color: #ffb5b5; font-size: calc(10px * var(--text-scale)); }
 
+/* Timeline, miniaturas de frames e controles de animação. */
 .timeline {
   display: grid;
   height: calc(118px * var(--text-scale));
@@ -677,6 +654,7 @@ input[type="checkbox"] { accent-color: var(--accent-strong); }
 .playback .field { flex: none; margin: 0; font-size: calc(11px * var(--text-scale)); }
 .playback input[type="number"] { width: 48px; padding: 4px; }
 
+/* Estrutura compartilhada dos diálogos. */
 .modal-backdrop {
   position: fixed;
   z-index: 20;
@@ -699,6 +677,42 @@ input[type="checkbox"] { accent-color: var(--accent-strong); }
   background: var(--panel);
   box-shadow: 0 24px 80px #000b;
 }
+
+/* Diálogos de configurações, importação, ajuda e galeria. */
+.settings-size-control {
+  display: flex;
+  width: min(250px, 60%);
+  flex-direction: column;
+  gap: 4px;
+}
+.settings-range { display: flex; width: 100%; align-items: center; gap: 12px; }
+.settings-range input[type="range"] { width: auto; min-width: 0; flex: 1; }
+.settings-range output {
+  min-width: 42px;
+  color: var(--muted);
+  font: calc(12px * var(--text-scale)) "Red Hat Mono", Consolas, monospace;
+  text-align: right;
+}
+.settings-size-limit { color: var(--muted); font-size: calc(10px * var(--text-scale)); text-align: right; }
+.settings-dialog { width: min(460px, 100%); }
+.settings-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 14px 0;
+  color: var(--text);
+}
+.settings-field select {
+  width: min(220px, 55%);
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-high);
+  color: var(--text);
+}
+.settings-actions { justify-content: flex-end; margin-top: 20px; }
 
 .help-dialog { width: min(820px, 100%); max-height: min(88vh, 860px); }
 .spritesheet-import-dialog { width: min(920px, 100%); max-height: min(90vh, 900px); }
@@ -737,21 +751,25 @@ input[type="checkbox"] { accent-color: var(--accent-strong); }
 .image-card-actions button { min-height: 24px; padding: 3px 7px; font-size: calc(10px * var(--text-scale)); }
 .empty-project-list { padding: 24px 8px; text-align: center; }
 
+/* Ajustes para janelas largas e largura intermediária. */
 @media (max-width: 1100px) {
   .workspace { grid-template-columns: 190px minmax(0, 1fr) 270px; gap: 8px; padding: 8px; }
   .timeline { margin-right: 8px; margin-left: 8px; }
   .project-indicator strong { max-width: 180px; }
 }
+/* Mantém os campos da grade legíveis em dispositivos estreitos. */
 @media (max-width: 700px) {
   .spritesheet-grid-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .spritesheet-grid-fields .settings-field { align-items: flex-start; flex-direction: column; gap: 5px; }
   .spritesheet-grid-fields input[type="number"] { width: 100%; }
 }
 
+/* Aproveita a altura disponível em telas desktop maiores. */
 @media (min-width: 1101px) and (min-height: 761px) {
   .topbar { height: calc(51px + 5px * var(--text-scale)); min-height: calc(51px + 5px * var(--text-scale)); }
 }
 
+/* Reduz espaçamentos para larguras menores. */
 @media (max-width: 850px) {
   .topbar { gap: 6px; padding-right: 8px; padding-left: 8px; }
   .topbar button { padding-right: 6px; padding-left: 6px; font-size: calc(11px * var(--text-scale)); }
@@ -766,6 +784,7 @@ input[type="checkbox"] { accent-color: var(--accent-strong); }
   .playback button { padding-right: 4px; padding-left: 4px; }
 }
 
+/* Compacta a interface em janelas com pouca altura. */
 @media (max-height: 760px) {
   .topbar { min-height: 50px; height: 50px; }
   .timeline { height: 104px; min-height: 104px; grid-template-rows: 26px minmax(0, 1fr); gap: 6px 8px; }
@@ -775,6 +794,7 @@ input[type="checkbox"] { accent-color: var(--accent-strong); }
   .layers { max-height: 82px; }
 }
 
+/* Compactação adicional para janelas muito baixas. */
 @media (max-height: 650px) {
   .topbar { min-height: 46px; height: 46px; }
   .workspace { padding-top: 5px; padding-bottom: 5px; }
@@ -810,6 +830,7 @@ input[type="checkbox"] { accent-color: var(--accent-strong); }
   .text-status { padding-top: 2px; padding-bottom: 2px; }
 }
 
+/* Reorganiza cabeçalho, workspace e timeline em telas pequenas. */
 @media (max-width: 680px) {
   .topbar { flex-wrap: wrap; height: auto; min-height: 72px; }
   .project-indicator { min-width: 110px; flex: 1 1 auto; }
@@ -825,6 +846,7 @@ input[type="checkbox"] { accent-color: var(--accent-strong); }
   .frame { min-width: 62px; }
 }
 
+/* Ajustes finais para celulares estreitos. */
 @media (max-width: 520px) {
   .topbar { gap: 4px; padding: 5px; }
   .brand { margin-right: auto; font-size: calc(15px * var(--text-scale)); }
